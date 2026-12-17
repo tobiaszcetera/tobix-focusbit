@@ -40,6 +40,7 @@ export interface FocusBitTranslations {
   };
   tasks: {
     title: string;
+    progressLabel: string;
     placeholder: string;
     add: string;
     emptyState: string;
@@ -144,6 +145,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
     },
     tasks: {
       title: 'Task Queue',
+      progressLabel: '{done} of {total} completed ({open} left)',
       placeholder: 'Add a focus task...',
       add: 'Add',
       emptyState: 'No tasks yet. Add one above or run a free focus block.',
@@ -246,6 +248,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
     },
     tasks: {
       title: 'Kolejka zadań',
+      progressLabel: 'Ukończono {done} z {total} (pozostało: {open})',
       placeholder: 'Dodaj zadanie do zrobienia...',
       add: 'Dodaj',
       emptyState: 'Brak zadań. Dodaj pierwsze powyżej lub uruchom blok skupienia.',

@@ -592,6 +592,65 @@ describe('storage and sanitization', () => {
     assert.equal(deleted.tasks.length, 0);
     assert.equal(deleted.activeTaskId, null);
   });
+
+  it('advances activeTaskId on completing the active task and preserves it for inactive tasks', () => {
+    const baseData: FocusBitData = {
+      tasks: [
+        { id: 't1', title: 'Task 1', done: false, completedPomodoros: 0, createdAt: 1 },
+        { id: 't2', title: 'Task 2', done: false, completedPomodoros: 0, createdAt: 2 },
+        { id: 't3', title: 'Task 3', done: true, completedPomodoros: 1, createdAt: 3 },
+        { id: 't4', title: 'Task 4', done: false, completedPomodoros: 0, createdAt: 4 },
+      ],
+      activeTaskId: 't2',
+      dailyStats: {},
+    };
+
+    // Completing inactive task leaves activeTaskId unchanged
+    const toggledInactive = toggleTaskDone(baseData, 't1');
+    assert.equal(toggledInactive.tasks[0].done, true);
+    assert.equal(toggledInactive.activeTaskId, 't2');
+
+    const untoggledInactive = toggleTaskDone(toggledInactive, 't1');
+    assert.equal(untoggledInactive.tasks[0].done, false);
+    assert.equal(untoggledInactive.activeTaskId, 't2');
+
+    // Completing active task picks the first !done task after its index (skipping already done t3)
+    const afterNext = toggleTaskDone(baseData, 't2');
+    assert.equal(afterNext.tasks[1].done, true);
+    assert.equal(afterNext.activeTaskId, 't4');
+
+    // Wrap-around: when no !done tasks exist after active index, picks first !done from start (skipping done ones)
+    const wrapData: FocusBitData = {
+      tasks: [
+        { id: 't1', title: 'Task 1', done: true, completedPomodoros: 0, createdAt: 1 },
+        { id: 't2', title: 'Task 2', done: false, completedPomodoros: 0, createdAt: 2 },
+        { id: 't3', title: 'Task 3', done: false, completedPomodoros: 0, createdAt: 3 },
+        { id: 't4', title: 'Task 4', done: true, completedPomodoros: 0, createdAt: 4 },
+      ],
+      activeTaskId: 't3',
+      dailyStats: {},
+    };
+    const wrapped = toggleTaskDone(wrapData, 't3');
+    assert.equal(wrapped.tasks[2].done, true);
+    assert.equal(wrapped.activeTaskId, 't2');
+
+    // Completing the last remaining open task sets activeTaskId to null
+    const allCompleted = toggleTaskDone(wrapped, 't2');
+    assert.equal(allCompleted.tasks[1].done, true);
+    assert.equal(allCompleted.activeTaskId, null);
+
+    // Unchecking an already-completed active task leaves activeTaskId unchanged
+    const reactivated = toggleTaskDone(
+      {
+        tasks: [{ id: 't1', title: 'Only task', done: true, completedPomodoros: 0, createdAt: 1 }],
+        activeTaskId: 't1',
+        dailyStats: {},
+      },
+      't1',
+    );
+    assert.equal(reactivated.tasks[0].done, false);
+    assert.equal(reactivated.activeTaskId, 't1');
+  });
 });
 
 describe('FocusAudioEngine', () => {

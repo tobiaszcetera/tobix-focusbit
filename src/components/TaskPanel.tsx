@@ -29,6 +29,11 @@ export function TaskPanel({
 
   const completedCount = tasks.filter((task) => task.done).length;
   const openCount = tasks.length - completedCount;
+  const counterText = tasks.length > 0 ? `${completedCount}/${tasks.length} ✓` : '0/0';
+  const counterLabel = t.tasks.progressLabel
+    .replace('{done}', String(completedCount))
+    .replace('{total}', String(tasks.length))
+    .replace('{open}', String(openCount));
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -64,8 +69,13 @@ export function TaskPanel({
           <h2 id="tasks-heading" className="font-pixel text-xs tracking-wider text-[#E6EDF3] uppercase sm:text-sm">
             {t.tasks.title}
           </h2>
-          <span className="border border-[#2A3548] bg-[#0D1117] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[#8B98AD]">
-            {openCount}/{tasks.length}
+          <span
+            title={counterLabel}
+            aria-label={counterLabel}
+            data-testid="task-counter"
+            className="border border-[#2A3548] bg-[#0D1117] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[#8B98AD]"
+          >
+            {counterText}
           </span>
         </div>
 

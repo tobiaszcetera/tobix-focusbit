@@ -465,18 +465,32 @@ export function selectActiveTask(data: FocusBitData, taskId: string | null): Foc
 }
 
 /**
- * Toggles completion state for the specified task.
+ * Toggles completion state for the specified task and advances activeTaskId when completing the active task.
  */
 export function toggleTaskDone(data: FocusBitData, taskId: string): FocusBitData {
-  let found = false;
-  const tasks = data.tasks.map((task) => {
-    if (task.id !== taskId) {
-      return task;
-    }
-    found = true;
-    return { ...task, done: !task.done };
-  });
-  return found ? { ...data, tasks } : data;
+  const targetIndex = data.tasks.findIndex((task) => task.id === taskId);
+  if (targetIndex === -1) {
+    return data;
+  }
+
+  const targetTask = data.tasks[targetIndex];
+  const nextDone = !targetTask.done;
+  const tasks = data.tasks.map((task, idx) =>
+    idx === targetIndex ? { ...task, done: nextDone } : task,
+  );
+
+  let nextActiveTaskId = data.activeTaskId;
+  if (data.activeTaskId === taskId && !targetTask.done && nextDone) {
+    const nextAfter = tasks.slice(targetIndex + 1).find((task) => !task.done);
+    const nextBefore = tasks.slice(0, targetIndex).find((task) => !task.done);
+    nextActiveTaskId = nextAfter?.id ?? nextBefore?.id ?? null;
+  }
+
+  return {
+    ...data,
+    tasks,
+    activeTaskId: nextActiveTaskId,
+  };
 }
 
 /**
