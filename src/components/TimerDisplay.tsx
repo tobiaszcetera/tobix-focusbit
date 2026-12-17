@@ -109,7 +109,7 @@ export function TimerDisplay({
               onClick={() => onSelectMode(mode)}
               aria-pressed={isCurrent}
               data-testid={`mode-${mode}-btn`}
-              className={`flex min-w-0 cursor-pointer items-center justify-center gap-1.5 border-2 px-1.5 py-2 font-pixel text-[9px] leading-tight tracking-wide transition-colors sm:px-3 sm:py-2.5 sm:text-xs ${
+              className={`flex min-w-0 cursor-pointer items-center justify-center gap-1.5 border-2 px-1.5 py-2 font-pixel text-[11px] leading-tight tracking-wide transition-colors sm:px-2 sm:py-2.5 ${
                 isCurrent
                   ? MODE_THEMES[mode].tabActive
                   : 'border-[#2A3548] bg-[#0D1117] text-[#9BA8BC] hover:border-[#3B4B66] hover:text-[#E6EDF3]'
@@ -118,7 +118,7 @@ export function TimerDisplay({
               <span className="hidden border border-current/40 px-1 py-0.5 font-mono text-[10px] leading-none opacity-75 sm:inline">
                 {keyHint}
               </span>
-              <span className="text-center sm:truncate">{t.modes[mode]}</span>
+              <span className="text-center">{t.modes[mode]}</span>
             </button>
           );
         })}
@@ -142,7 +142,7 @@ export function TimerDisplay({
                 ? `${theme.accentBg} animate-pulse motion-reduce:animate-none`
                 : timerState.status === 'paused'
                   ? 'bg-[#FBBF24]'
-                  : 'bg-[#6E7C91]'
+                  : 'bg-[#8B9BB4]'
             }`}
             aria-hidden="true"
           />
@@ -227,12 +227,12 @@ export function TimerDisplay({
           className="mt-3.5 flex items-center justify-between gap-2 border-2 border-[#22D3EE]/50 bg-[#0D1117] px-3 py-2"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-1.5 py-0.5 font-pixel text-[9px] tracking-wider text-[#22D3EE]">
+            <span className="shrink-0 border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-1.5 py-0.5 font-pixel text-[11px] tracking-wider text-[#22D3EE]">
               {t.tasks.activeBadge}
             </span>
             <span
               className={`truncate text-xs sm:text-sm ${
-                activeTask.done ? 'text-[#6E7C91] line-through' : 'text-[#E6EDF3]'
+                activeTask.done ? 'text-[#8B9BB4] line-through' : 'text-[#E6EDF3]'
               }`}
             >
               {activeTask.title}

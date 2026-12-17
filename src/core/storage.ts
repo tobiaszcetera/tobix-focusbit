@@ -6,7 +6,10 @@ import type {
   FocusBitData,
   FocusBitSettings,
   Locale,
+  StreakData,
   TaskItem,
+  TimerMode,
+  TimerSnapshot,
 } from '../types';
 import { clampDuration, DURATION_LIMITS } from './timer';
 
@@ -35,6 +38,95 @@ export const DEFAULT_SETTINGS: FocusBitSettings = {
 
 const VALID_LOCALES: ReadonlySet<Locale> = new Set(['en', 'pl']);
 const VALID_AMBIENT_MODES: ReadonlySet<AmbientMode> = new Set(['off', 'rain', 'brown']);
+const VALID_TIMER_MODES: ReadonlySet<TimerMode> = new Set(['focus', 'shortBreak', 'longBreak']);
+const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MS_PER_DAY = 86_400_000;
+
+function parseDateKeyToLocalMidnight(key: unknown): Date | null {
+  if (typeof key !== 'string') {
+    return null;
+  }
+  const match = DATE_KEY_PATTERN.exec(key);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+}
+
+function sanitizeStreak(raw: unknown): StreakData | undefined {
+  if (!isPlainObject(raw)) {
+    return undefined;
+  }
+  const count = toNonNegativeInt(raw.count);
+  const lastDate = parseDateKeyToLocalMidnight(raw.lastDate) ? (raw.lastDate as string) : null;
+  if (count <= 0 || lastDate === null) {
+    return undefined;
+  }
+  return { count, lastDate };
+}
+
+function sanitizeTimerSnapshot(raw: unknown): TimerSnapshot | undefined {
+  if (!isPlainObject(raw) || !VALID_TIMER_MODES.has(raw.mode as TimerMode)) {
+    return undefined;
+  }
+  const remainingMs = toNonNegativeInt(raw.remainingMs, -1);
+  if (remainingMs < 0) {
+    return undefined;
+  }
+  const rawIsRunning = typeof raw.isRunning === 'boolean' ? raw.isRunning : false;
+  const targetEndMs =
+    typeof raw.targetEndMs === 'number' && Number.isFinite(raw.targetEndMs) && raw.targetEndMs > 0
+      ? Math.round(raw.targetEndMs)
+      : null;
+  const isRunning = rawIsRunning && targetEndMs !== null;
+  const completedFocusBlocks = toNonNegativeInt(raw.completedFocusBlocks);
+
+  return {
+    mode: raw.mode as TimerMode,
+    remainingMs,
+    targetEndMs: isRunning ? targetEndMs : null,
+    isRunning,
+    completedFocusBlocks,
+  };
+}
+
+function deriveStreakFromDailyStats(
+  dailyStats: Record<string, DailyStats>,
+  today: Date,
+): StreakData {
+  const hasBlocksAtOffset = (daysAgo: number): boolean => {
+    const key = getLocalDateKey(shiftLocalDays(today, -daysAgo));
+    return (dailyStats[key]?.completedBlocks ?? 0) >= 1;
+  };
+
+  const startOffset = hasBlocksAtOffset(0) ? 0 : 1;
+  if (!hasBlocksAtOffset(startOffset)) {
+    return { count: 0, lastDate: null };
+  }
+
+  let count = 0;
+  let offset = startOffset;
+  while (hasBlocksAtOffset(offset)) {
+    count += 1;
+    offset += 1;
+  }
+
+  return {
+    count,
+    lastDate: getLocalDateKey(shiftLocalDays(today, -startOffset)),
+  };
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -216,14 +308,18 @@ export function pruneDailyStats(
     return {};
   }
 
-  const allowedKeys = new Set<string>();
-  for (let offset = 0; offset < safeKeepDays; offset += 1) {
-    allowedKeys.add(getLocalDateKey(shiftLocalDays(today, -offset)));
-  }
+  const safe = Number.isNaN(today.getTime()) ? new Date() : today;
+  const todayMidnight = new Date(safe.getFullYear(), safe.getMonth(), safe.getDate());
 
   const pruned: Record<string, DailyStats> = {};
   for (const [key, entry] of Object.entries(dailyStats)) {
-    if (!allowedKeys.has(key) || !isPlainObject(entry)) {
+    const keyDate = parseDateKeyToLocalMidnight(key);
+    if (!keyDate || !isPlainObject(entry)) {
+      continue;
+    }
+    const diffDays = Math.round((todayMidnight.getTime() - keyDate.getTime()) / MS_PER_DAY);
+    // Keep entries within retention window and avoid wiping newer entries on system clock rollback.
+    if (diffDays >= safeKeepDays) {
       continue;
     }
     pruned[key] = {
@@ -293,12 +389,21 @@ export function loadData(
     const dailyStats = isPlainObject(parsed.dailyStats)
       ? pruneDailyStats(parsed.dailyStats as Record<string, DailyStats>, today, RETENTION_DAYS)
       : {};
+    const streak = sanitizeStreak(parsed.streak);
+    const timerSnapshot = sanitizeTimerSnapshot(parsed.timerSnapshot);
 
-    return {
+    const loaded: FocusBitData = {
       tasks,
       activeTaskId,
       dailyStats,
     };
+    if (streak) {
+      loaded.streak = streak;
+    }
+    if (timerSnapshot) {
+      loaded.timerSnapshot = timerSnapshot;
+    }
+    return loaded;
   } catch {
     return createEmptyData();
   }
@@ -440,10 +545,29 @@ export function recordCompletedFocusSession(
     RETENTION_DAYS,
   );
 
+  const yesterdayKey = getLocalDateKey(shiftLocalDays(now, -1));
+  const sanitizedPrev = sanitizeStreak(data.streak);
+  const baseStreak = sanitizedPrev ?? deriveStreakFromDailyStats(data.dailyStats, now);
+
+  let nextStreak: StreakData;
+  if (!baseStreak.lastDate || baseStreak.count <= 0) {
+    nextStreak = { count: 1, lastDate: todayKey };
+  } else if (baseStreak.lastDate > todayKey) {
+    // Monotonic guard on temporary OS clock rollback: keep existing streak without resetting or regressing lastDate.
+    nextStreak = { count: baseStreak.count, lastDate: baseStreak.lastDate };
+  } else if (baseStreak.lastDate === todayKey) {
+    nextStreak = { count: Math.max(1, baseStreak.count), lastDate: todayKey };
+  } else if (baseStreak.lastDate === yesterdayKey) {
+    nextStreak = { count: baseStreak.count + 1, lastDate: todayKey };
+  } else {
+    nextStreak = { count: 1, lastDate: todayKey };
+  }
+
   return {
     ...data,
     tasks,
     dailyStats: nextDailyStats,
+    streak: nextStreak,
   };
 }
 
@@ -456,23 +580,23 @@ export function computeStats(
   today: Date = new Date(),
 ): ComputedStats {
   const todayKey = getLocalDateKey(today);
+  const yesterdayKey = getLocalDateKey(shiftLocalDays(today, -1));
   const todayEntry = data.dailyStats[todayKey];
   const todayBlocks = todayEntry?.completedBlocks ?? 0;
   const todayMinutes = todayEntry?.focusMinutes ?? 0;
 
-  const hasBlocksAtOffset = (daysAgo: number): boolean => {
-    const key = getLocalDateKey(shiftLocalDays(today, -daysAgo));
-    return (data.dailyStats[key]?.completedBlocks ?? 0) >= 1;
-  };
+  const derivedStreak = deriveStreakFromDailyStats(data.dailyStats, today);
+  const storedStreak = sanitizeStreak(data.streak);
+  let streakDays = derivedStreak.count;
 
-  let streakDays = 0;
-  const startOffset = hasBlocksAtOffset(0) ? 0 : 1;
-  if (hasBlocksAtOffset(startOffset)) {
-    let offset = startOffset;
-    while (hasBlocksAtOffset(offset)) {
-      streakDays += 1;
-      offset += 1;
-    }
+  if (
+    storedStreak &&
+    storedStreak.lastDate &&
+    (storedStreak.lastDate === todayKey ||
+      storedStreak.lastDate === yesterdayKey ||
+      storedStreak.lastDate > todayKey)
+  ) {
+    streakDays = Math.max(derivedStreak.count, storedStreak.count);
   }
 
   const last7Days: DayBar[] = [];

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { TRANSLATIONS } from '../i18n';
 import type { FocusBitData, FocusBitSettings } from '../types';
-import { FocusAudioEngine } from './audio';
+import { crossfadeAndTrimLoopBuffer, FocusAudioEngine } from './audio';
 import {
   addTask,
   clearCompletedTasks,
@@ -35,6 +35,9 @@ import {
   getModeDurationMs,
   pauseTimer,
   resetTimer,
+  resolveCompletionTimestamp,
+  restoreTimerFromSnapshot,
+  skipPhase,
   startTimer,
   switchMode,
   syncIdleTimerDuration,
@@ -192,6 +195,38 @@ describe('timer core logic', () => {
     assert.equal(autoFocus.nextState.mode, 'focus');
     assert.equal(autoFocus.nextState.status, 'running');
     assert.equal(autoFocus.nextState.targetEndMs, 60_000 + 25 * 60_000);
+  });
+
+  it('does not increment Pomodoro cycle counter when skipping a phase', () => {
+    const settings: FocusBitSettings = {
+      ...DEFAULT_SETTINGS,
+      longBreakInterval: 4,
+      autoStartBreaks: false,
+      autoStartFocus: false,
+    };
+
+    const initial = createInitialTimerState(settings, 'focus', 1);
+    const skippedFocus = skipPhase(initial, settings, 5_000);
+    assert.equal(skippedFocus.completedMode, 'focus');
+    assert.equal(skippedFocus.nextState.mode, 'shortBreak');
+    assert.equal(skippedFocus.nextState.completedFocusBlocks, 1);
+
+    const skippedBreak = skipPhase(skippedFocus.nextState, settings, 6_000);
+    assert.equal(skippedBreak.nextState.mode, 'focus');
+    assert.equal(skippedBreak.nextState.completedFocusBlocks, 1);
+  });
+
+  it('attributes midnight rollover completion to min(now, previousTargetEndMs)', () => {
+    const scheduledEnd = new Date(2026, 11, 17, 23, 59, 55).getTime();
+    const morningWake = new Date(2026, 11, 18, 8, 0, 10).getTime();
+    const earlyManual = new Date(2026, 11, 17, 23, 50, 0).getTime();
+
+    const rolloverTimestamp = resolveCompletionTimestamp(morningWake, scheduledEnd);
+    assert.equal(rolloverTimestamp, scheduledEnd);
+    assert.equal(getLocalDateKey(new Date(rolloverTimestamp)), '2026-12-17');
+
+    assert.equal(resolveCompletionTimestamp(earlyManual, scheduledEnd), earlyManual);
+    assert.equal(resolveCompletionTimestamp(morningWake, null), morningWake);
   });
 
   it('clamps durations and formats countdowns and localized document titles', () => {
@@ -388,6 +423,131 @@ describe('storage and sanitization', () => {
     assert.equal(brokenStats.streakDays, 0);
   });
 
+  it('preserves streak beyond 30-day dailyStats retention and resists OS clock rollback', () => {
+    let evolving: FocusBitData = { tasks: [], activeTaskId: null, dailyStats: {} };
+    const startDay = new Date(2026, 9, 1, 12, 0, 0); // Oct 1, 2026
+    for (let dayIndex = 0; dayIndex < 45; dayIndex += 1) {
+      const dayDate = new Date(
+        startDay.getFullYear(),
+        startDay.getMonth(),
+        startDay.getDate() + dayIndex,
+        12,
+        0,
+        0,
+      );
+      evolving = recordCompletedFocusSession(evolving, 25, dayDate);
+    }
+
+    const day45 = new Date(
+      startDay.getFullYear(),
+      startDay.getMonth(),
+      startDay.getDate() + 44,
+      12,
+      0,
+      0,
+    );
+    const { storage } = createMemoryStorage();
+    saveData(evolving, storage);
+    const reloaded = loadData(storage, day45);
+
+    assert.equal(Object.keys(reloaded.dailyStats).length, RETENTION_DAYS);
+    assert.equal(reloaded.streak?.count, 45);
+    assert.equal(reloaded.streak?.lastDate, getLocalDateKey(day45));
+
+    const stats = computeStats(reloaded, TRANSLATIONS.en.stats.weekdaysShort, day45);
+    assert.equal(stats.streakDays, 45);
+
+    // Simulate temporary clock rollback by 1 day: streak stays intact at 45
+    const rolledBack = new Date(
+      startDay.getFullYear(),
+      startDay.getMonth(),
+      startDay.getDate() + 43,
+      12,
+      0,
+      0,
+    );
+    const afterRollback = recordCompletedFocusSession(reloaded, 25, rolledBack);
+    assert.equal(afterRollback.streak?.count, 45);
+    assert.equal(afterRollback.streak?.lastDate, getLocalDateKey(day45));
+    const rollbackStats = computeStats(afterRollback, TRANSLATIONS.en.stats.weekdaysShort, rolledBack);
+    assert.equal(rollbackStats.streakDays, 45);
+  });
+
+  it('persists, restores, and sanitizes timerSnapshot in focusbit_data_v1', () => {
+    const { storage } = createMemoryStorage();
+    const settings: FocusBitSettings = { ...DEFAULT_SETTINGS, focusMinutes: 25 };
+    const t0 = new Date(2026, 11, 17, 23, 45, 0).getTime();
+
+    // Active running timer snapshot restores exact remaining countdown
+    saveData(
+      {
+        tasks: [],
+        activeTaskId: null,
+        dailyStats: {},
+        timerSnapshot: {
+          mode: 'focus',
+          remainingMs: 25 * 60_000,
+          targetEndMs: t0 + 25 * 60_000,
+          isRunning: true,
+          completedFocusBlocks: 2,
+        },
+      },
+      storage,
+    );
+
+    const loadedRunning = loadData(storage, new Date(t0 + 10_000));
+    const restoredRunning = restoreTimerFromSnapshot(
+      loadedRunning.timerSnapshot,
+      settings,
+      t0 + 10 * 60_000,
+    );
+    assert.equal(restoredRunning.state.status, 'running');
+    assert.equal(restoredRunning.state.remainingMs, 15 * 60_000);
+    assert.equal(restoredRunning.state.completedFocusBlocks, 2);
+    assert.equal(restoredRunning.expiredFocusCompletion, null);
+
+    // Expired overnight running focus snapshot attributes completion to targetEndMs day
+    const morning = new Date(2026, 11, 18, 8, 30, 0).getTime();
+    const restoredExpired = restoreTimerFromSnapshot(
+      {
+        mode: 'focus',
+        remainingMs: 5 * 60_000,
+        targetEndMs: new Date(2026, 11, 17, 23, 59, 0).getTime(),
+        isRunning: true,
+        completedFocusBlocks: 1,
+      },
+      settings,
+      morning,
+    );
+    assert.equal(restoredExpired.state.mode, 'shortBreak');
+    assert.equal(restoredExpired.state.completedFocusBlocks, 2);
+    assert.ok(restoredExpired.expiredFocusCompletion);
+    assert.equal(
+      getLocalDateKey(new Date(restoredExpired.expiredFocusCompletion!.completedAtMs)),
+      '2026-12-17',
+    );
+
+    // Corrupted/malformed timerSnapshot payload is discarded safely
+    storage.setItem(
+      DATA_STORAGE_KEY,
+      JSON.stringify({
+        tasks: [],
+        activeTaskId: null,
+        dailyStats: {},
+        streak: { count: -4, lastDate: 'invalid' },
+        timerSnapshot: {
+          mode: 'hyperFocus',
+          remainingMs: 'bad',
+          targetEndMs: -1,
+          isRunning: 'yes',
+        },
+      }),
+    );
+    const sanitized = loadData(storage, new Date(2026, 11, 17));
+    assert.equal(sanitized.streak, undefined);
+    assert.equal(sanitized.timerSnapshot, undefined);
+  });
+
   it('handles task CRUD, 120-char cap, pomodoro increments, and clearing done tasks', () => {
     const empty: FocusBitData = { tasks: [], activeTaskId: null, dailyStats: {} };
 
@@ -453,6 +613,7 @@ describe('FocusAudioEngine', () => {
     let closeCalls = 0;
     let resumeCalls = 0;
     let oscCount = 0;
+    let linearRampCalls = 0;
 
     class MockAudioContext {
       state: AudioContextState = 'suspended';
@@ -489,9 +650,12 @@ describe('FocusAudioEngine', () => {
           gain: {
             value: 1,
             setValueAtTime: () => {},
-            linearRampToValueAtTime: () => {},
+            linearRampToValueAtTime: () => {
+              linearRampCalls += 1;
+            },
             exponentialRampToValueAtTime: () => {},
             setTargetAtTime: () => {},
+            cancelScheduledValues: () => {},
           },
           connect: () => {},
           disconnect: () => {
@@ -515,9 +679,18 @@ describe('FocusAudioEngine', () => {
         return { getChannelData: () => channelData };
       }
       createBufferSource() {
-        return {
+        const sourceObj: {
+          buffer: null;
+          loop: boolean;
+          onended: (() => void) | null;
+          connect: () => void;
+          disconnect: () => void;
+          start: () => void;
+          stop: () => void;
+        } = {
           buffer: null,
           loop: false,
+          onended: null,
           connect: () => {},
           disconnect: () => {
             disconnectCalls += 1;
@@ -525,8 +698,10 @@ describe('FocusAudioEngine', () => {
           start: () => {},
           stop: () => {
             stopCalls += 1;
+            sourceObj.onended?.();
           },
         };
+        return sourceObj;
       }
     }
 
@@ -549,12 +724,14 @@ describe('FocusAudioEngine', () => {
       engine.playBreakCompleteChime(true, 80);
       assert.equal(oscCount, 7);
 
-      // Ambient rain -> volume update (no node teardown) -> brown (tears down rain) -> dispose
+      // Ambient rain -> volume update (no node teardown) -> brown (fade + tears down rain) -> dispose
       engine.syncAmbient('rain', true, 70);
       engine.syncAmbient('rain', true, 40);
       assert.equal(stopCalls, 0);
 
+      const rampsBeforeSwitch = linearRampCalls;
       engine.syncAmbient('brown', true, 60);
+      assert.equal(linearRampCalls - rampsBeforeSwitch, 1);
       assert.equal(stopCalls, 1);
       assert.ok(disconnectCalls >= 4);
 
@@ -568,5 +745,21 @@ describe('FocusAudioEngine', () => {
         globalAny.AudioContext = previousAudioContext;
       }
     }
+  });
+
+  it('trims and crossfades loop buffer seam cleanly without discontinuity', () => {
+    const raw = new Float32Array(128);
+    for (let i = 0; i < raw.length; i += 1) {
+      raw[i] = i;
+    }
+    const looped = crossfadeAndTrimLoopBuffer(raw, 16);
+    assert.equal(looped.length, 112);
+    // index 0 uses raw[112] (t = 0) which immediately follows looped[111] = raw[111]
+    assert.equal(looped[0], raw[112]);
+    // middle crossfade point mixes raw[8] and raw[120] equally
+    assert.equal(looped[8], raw[8] * 0.5 + raw[120] * 0.5);
+    // untouched region past fade keeps exact original samples
+    assert.equal(looped[20], raw[20]);
+    assert.equal(looped[111], raw[111]);
   });
 });

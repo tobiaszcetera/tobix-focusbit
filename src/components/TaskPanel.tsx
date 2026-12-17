@@ -92,7 +92,7 @@ export function TaskPanel({
             placeholder={t.tasks.placeholder}
             aria-label={t.tasks.placeholder}
             data-testid="task-input"
-            className="w-full border-2 border-[#2A3548] bg-[#0D1117] px-3 py-2 text-sm text-[#E6EDF3] placeholder:text-[#6E7C91] focus:border-[#22D3EE] focus:outline-none"
+            className="w-full border-2 border-[#2A3548] bg-[#0D1117] px-3 py-2 text-sm text-[#E6EDF3] placeholder:text-[#8B9BB4] focus:border-[#22D3EE] focus:outline-none"
           />
           {draftTitle.length > Math.floor(maxTitleLength * 0.75) && (
             <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 bg-[#0D1117] px-1 font-mono text-[10px] tabular-nums text-[#8B98AD]">
@@ -138,23 +138,27 @@ export function TaskPanel({
                     aria-pressed={task.done}
                     aria-label={`${t.tasks.toggleDoneAria}: ${task.title}`}
                     data-testid={`task-done-btn-${task.id}`}
-                    className={`flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center border-2 transition-colors ${
-                      task.done
-                        ? 'border-[#34D399] bg-[#34D399] text-[#0D1117]'
-                        : 'border-[#3B4B66] bg-[#141923] text-transparent hover:border-[#22D3EE]'
-                    }`}
+                    className="group flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none"
                   >
-                    <svg
-                      viewBox="0 0 16 16"
-                      shapeRendering="crispEdges"
-                      className="h-3.5 w-3.5"
-                      aria-hidden="true"
+                    <span
+                      className={`flex h-5 w-5 items-center justify-center border-2 transition-colors ${
+                        task.done
+                          ? 'border-[#34D399] bg-[#34D399] text-[#0D1117]'
+                          : 'border-[#3B4B66] bg-[#141923] text-transparent group-hover:border-[#22D3EE] group-focus-visible:border-[#22D3EE]'
+                      }`}
                     >
-                      <path
-                        d="M13 3h2v2h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H6v-1H5v-1H4V9H3V8H2V6h2v1h1v1h1v1h2V8h1V7h1V6h1V5h1V4h1V3z"
-                        fill="currentColor"
-                      />
-                    </svg>
+                      <svg
+                        viewBox="0 0 16 16"
+                        shapeRendering="crispEdges"
+                        className="h-3.5 w-3.5"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M13 3h2v2h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H6v-1H5v-1H4V9H3V8H2V6h2v1h1v1h1v1h2V8h1V7h1V6h1V5h1V4h1V3z"
+                          fill="currentColor"
+                        />
+                      </svg>
+                    </span>
                   </button>
 
                   {/* Task Title / Select Active Toggle */}
@@ -169,7 +173,7 @@ export function TaskPanel({
                     <span
                       className={`min-w-0 flex-1 break-words text-sm leading-snug ${
                         task.done
-                          ? 'text-[#6E7C91] line-through'
+                          ? 'text-[#8B9BB4] line-through'
                           : isActive
                             ? 'font-medium text-[#E6EDF3]'
                             : 'text-[#C9D3DF]'
@@ -179,7 +183,7 @@ export function TaskPanel({
                     </span>
 
                     {isActive && (
-                      <span className="shrink-0 border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-1.5 py-0.5 font-pixel text-[9px] tracking-wider text-[#22D3EE]">
+                      <span className="shrink-0 border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-1.5 py-0.5 font-pixel text-[11px] tracking-wider text-[#22D3EE]">
                         {t.tasks.activeBadge}
                       </span>
                     )}
@@ -192,7 +196,7 @@ export function TaskPanel({
                     className={`shrink-0 border px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
                       task.completedPomodoros > 0
                         ? 'border-[#FBBF24]/50 bg-[#FBBF24]/10 text-[#FBBF24]'
-                        : 'border-[#2A3548] bg-[#141923] text-[#6E7C91]'
+                        : 'border-[#2A3548] bg-[#141923] text-[#8B9BB4]'
                     }`}
                   >
                     [{task.completedPomodoros}]
@@ -204,7 +208,7 @@ export function TaskPanel({
                     onClick={() => onDeleteTask(task.id)}
                     aria-label={`${t.tasks.deleteTaskAria}: ${task.title}`}
                     data-testid={`task-delete-btn-${task.id}`}
-                    className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center border border-transparent text-[#6E7C91] transition-colors hover:border-[#F87171]/60 hover:bg-[#F87171]/10 hover:text-[#F87171]"
+                    className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-transparent text-[#8B9BB4] transition-colors hover:border-[#F87171]/60 hover:bg-[#F87171]/10 hover:text-[#F87171]"
                   >
                     <svg
                       viewBox="0 0 16 16"

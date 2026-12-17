@@ -188,7 +188,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       paused: '[{time}] {mode} (Paused) — FocusBit',
     },
     footer: {
-      tagline: 'Offline-first Pomodoro & Deep-Work Tracker · Zero Trackers',
+      tagline: 'Local-First Pomodoro & Deep-Work Tracker · Zero Trackers',
       tobixApp: 'Tobix.app',
       privacy: 'Privacy',
       cookies: 'Cookies',
@@ -290,7 +290,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       paused: '[{time}] {mode} (Pauza) — FocusBit',
     },
     footer: {
-      tagline: 'Timer Pomodoro działający offline · Zero trackerów',
+      tagline: 'Timer Pomodoro z lokalnym zapisem · Zero trackerów',
       tobixApp: 'Tobix.app',
       privacy: 'Prywatność',
       cookies: 'Cookies',

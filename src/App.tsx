@@ -22,10 +22,14 @@ import {
 import {
   completePhase,
   createInitialTimerState,
+  createTimerSnapshot,
   formatCountdown,
   formatDocumentTitle,
   pauseTimer,
   resetTimer,
+  resolveCompletionTimestamp,
+  restoreTimerFromSnapshot,
+  skipPhase,
   startTimer,
   switchMode,
   syncIdleTimerDuration,
@@ -50,13 +54,47 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target.closest('[contenteditable="true"]') !== null;
 }
 
+function buildInitialSessionState(): {
+  settings: FocusBitSettings;
+  data: FocusBitData;
+  timerState: TimerState;
+} {
+  const settings = loadSettings();
+  const now = Date.now();
+  let data = loadData(undefined, new Date(now));
+
+  let timerState: TimerState;
+  if (data.timerSnapshot) {
+    const restored = restoreTimerFromSnapshot(data.timerSnapshot, settings, now);
+    timerState = restored.state;
+    if (restored.expiredFocusCompletion) {
+      data = recordCompletedFocusSession(
+        data,
+        restored.expiredFocusCompletion.completedMinutes,
+        new Date(restored.expiredFocusCompletion.completedAtMs),
+      );
+    }
+  } else {
+    timerState = createInitialTimerState(settings);
+  }
+
+  return {
+    settings,
+    data: {
+      ...data,
+      timerSnapshot: createTimerSnapshot(timerState),
+    },
+    timerState,
+  };
+}
+
 export default function App() {
-  const [settings, setSettings] = useState<FocusBitSettings>(() => loadSettings());
-  const [data, setData] = useState<FocusBitData>(() => loadData());
-  const [timerState, setTimerState] = useState<TimerState>(() =>
-    createInitialTimerState(settings),
-  );
+  const [initialSession] = useState(buildInitialSessionState);
+  const [settings, setSettings] = useState<FocusBitSettings>(initialSession.settings);
+  const [data, setData] = useState<FocusBitData>(initialSession.data);
+  const [timerState, setTimerState] = useState<TimerState>(initialSession.timerState);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const t = TRANSLATIONS[settings.locale];
@@ -74,14 +112,59 @@ export default function App() {
 
   const unlockAudio = useCallback(() => {
     audioRef.current?.unlock();
+    setAudioUnlocked(true);
   }, []);
+
+  // Unlock AudioContext on first explicit user interaction if ambient sound is enabled in saved settings
+  useEffect(() => {
+    if (audioUnlocked || settings.ambientMode === 'off' || !settings.soundEnabled) {
+      return;
+    }
+    const handleFirstGesture = () => {
+      unlockAudio();
+    };
+    window.addEventListener('pointerdown', handleFirstGesture, { once: true, capture: true });
+    window.addEventListener('keydown', handleFirstGesture, { once: true, capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture, { capture: true });
+      window.removeEventListener('keydown', handleFirstGesture, { capture: true });
+    };
+  }, [audioUnlocked, settings.ambientMode, settings.soundEnabled, unlockAudio]);
 
   // Persist settings on change
   useEffect(() => {
     saveSettings(settings);
   }, [settings]);
 
-  // Persist tasks and stats on change
+  // Sync timerSnapshot into data only on structural timer transitions (avoiding 4Hz running-tick writes)
+  useEffect(() => {
+    const nextSnapshot = createTimerSnapshot(timerState);
+    setData((prev) => {
+      const current = prev.timerSnapshot;
+      if (
+        current &&
+        current.mode === nextSnapshot.mode &&
+        current.isRunning === nextSnapshot.isRunning &&
+        current.targetEndMs === nextSnapshot.targetEndMs &&
+        current.completedFocusBlocks === nextSnapshot.completedFocusBlocks &&
+        (nextSnapshot.isRunning || current.remainingMs === nextSnapshot.remainingMs)
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        timerSnapshot: nextSnapshot,
+      };
+    });
+  }, [
+    timerState.mode,
+    timerState.status,
+    timerState.targetEndMs,
+    timerState.completedFocusBlocks,
+    timerState.remainingMs,
+  ]);
+
+  // Persist tasks, streak, timerSnapshot and stats on change
   useEffect(() => {
     saveData(data);
   }, [data]);
@@ -96,14 +179,17 @@ export default function App() {
     document.title = formatDocumentTitle(timerState, t);
   }, [timerState, t]);
 
-  // Sync Web Audio procedural ambient loop
+  // Sync Web Audio procedural ambient loop only after explicit user gesture
   useEffect(() => {
+    if (!audioUnlocked) {
+      return;
+    }
     audioRef.current?.syncAmbient(
       settings.ambientMode,
       settings.soundEnabled,
       settings.soundVolume,
     );
-  }, [settings.ambientMode, settings.soundEnabled, settings.soundVolume]);
+  }, [audioUnlocked, settings.ambientMode, settings.soundEnabled, settings.soundVolume]);
 
   // Dispose audio engine cleanly on unmount
   useEffect(() => {
@@ -115,9 +201,11 @@ export default function App() {
   // Drift-free 250ms countdown ticker + visibility wake sync
   const processTick = useCallback(() => {
     const now = Date.now();
+    const previousTargetEndMs = timerRef.current.targetEndMs;
     const { state: ticked, completed } = tickTimer(timerRef.current, now);
     if (!completed) {
       if (ticked !== timerRef.current) {
+        timerRef.current = ticked;
         setTimerState(ticked);
       }
       return;
@@ -130,18 +218,26 @@ export default function App() {
       now,
     );
 
+    timerRef.current = nextState;
     setTimerState(nextState);
     setNowTick(now);
 
+    const completionTimestamp = resolveCompletionTimestamp(now, previousTargetEndMs);
+
     if (completedMode === 'focus') {
-      setData((prevData) =>
-        recordCompletedFocusSession(prevData, completedMinutes, new Date(now)),
-      );
+      setData((prevData) => ({
+        ...recordCompletedFocusSession(prevData, completedMinutes, new Date(completionTimestamp)),
+        timerSnapshot: createTimerSnapshot(nextState),
+      }));
       audioRef.current?.playFocusCompleteChime(
         currentSettings.soundEnabled,
         currentSettings.soundVolume,
       );
     } else {
+      setData((prevData) => ({
+        ...prevData,
+        timerSnapshot: createTimerSnapshot(nextState),
+      }));
       audioRef.current?.playBreakCompleteChime(
         currentSettings.soundEnabled,
         currentSettings.soundVolume,
@@ -194,7 +290,7 @@ export default function App() {
   const handleSkip = useCallback(() => {
     unlockAudio();
     const now = Date.now();
-    setTimerState((prev) => completePhase(prev, settingsRef.current, now).nextState);
+    setTimerState((prev) => skipPhase(prev, settingsRef.current, now).nextState);
   }, [unlockAudio]);
 
   const handleSelectMode = useCallback(
@@ -232,6 +328,10 @@ export default function App() {
       };
     });
   }, [unlockAudio]);
+
+  const handleCloseSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
 
   const handleSaveSettings = useCallback((nextSettings: FocusBitSettings) => {
     unlockAudio();
@@ -279,15 +379,15 @@ export default function App() {
       if (event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
-      if (event.repeat) {
-        return;
-      }
       if (isEditableTarget(event.target)) {
         return;
       }
 
       if (event.code === 'Space' || event.key === ' ') {
         event.preventDefault();
+        if (event.repeat) {
+          return;
+        }
         handleStartOrPause();
         return;
       }
@@ -296,27 +396,39 @@ export default function App() {
       switch (key) {
         case 'r':
           event.preventDefault();
-          handleReset();
+          if (!event.repeat) {
+            handleReset();
+          }
           break;
         case 's':
           event.preventDefault();
-          handleSkip();
+          if (!event.repeat) {
+            handleSkip();
+          }
           break;
         case '1':
           event.preventDefault();
-          handleSelectMode('focus');
+          if (!event.repeat) {
+            handleSelectMode('focus');
+          }
           break;
         case '2':
           event.preventDefault();
-          handleSelectMode('shortBreak');
+          if (!event.repeat) {
+            handleSelectMode('shortBreak');
+          }
           break;
         case '3':
           event.preventDefault();
-          handleSelectMode('longBreak');
+          if (!event.repeat) {
+            handleSelectMode('longBreak');
+          }
           break;
         case 'm':
           event.preventDefault();
-          handleToggleMute();
+          if (!event.repeat) {
+            handleToggleMute();
+          }
           break;
       }
     };
@@ -406,11 +518,11 @@ export default function App() {
               data-testid="lang-toggle-btn"
               className="shrink-0 cursor-pointer whitespace-nowrap border-2 border-[#2A3548] bg-[#141923] px-1.5 py-1.5 font-pixel text-[10px] text-[#E6EDF3] transition-colors hover:border-[#22D3EE] sm:px-2.5 sm:text-xs"
             >
-              <span className={settings.locale === 'en' ? 'text-[#22D3EE]' : 'text-[#6E7C91]'}>
+              <span className={settings.locale === 'en' ? 'text-[#22D3EE]' : 'text-[#8B9BB4]'}>
                 EN
               </span>
               <span className="mx-0.5 text-[#3B4B66] sm:mx-1">/</span>
-              <span className={settings.locale === 'pl' ? 'text-[#22D3EE]' : 'text-[#6E7C91]'}>
+              <span className={settings.locale === 'pl' ? 'text-[#22D3EE]' : 'text-[#8B9BB4]'}>
                 PL
               </span>
             </button>
@@ -420,8 +532,8 @@ export default function App() {
               type="button"
               onClick={handleToggleMute}
               aria-pressed={!settings.soundEnabled}
-              aria-label={settings.soundEnabled ? t.header.muteAudio : t.header.unmuteAudio}
-              title={settings.soundEnabled ? t.header.muteAudio : t.header.unmuteAudio}
+              aria-label={t.header.muteAudio}
+              title={t.header.muteAudio}
               data-testid="mute-btn"
               className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-2 px-1.5 py-1.5 font-pixel text-[11px] transition-colors sm:px-2.5 sm:text-xs ${
                 settings.soundEnabled
@@ -592,7 +704,7 @@ export default function App() {
         isOpen={settingsOpen}
         settings={settings}
         t={t}
-        onClose={() => setSettingsOpen(false)}
+        onClose={handleCloseSettings}
         onSave={handleSaveSettings}
         onTestChime={handleTestChime}
       />

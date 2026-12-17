@@ -56,7 +56,7 @@ export function StatsPanel({ stats, t }: StatsPanelProps) {
       {/* 3 Stat Tiles */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <div className="border-2 border-[#2A3548] bg-[#0D1117] px-2 py-2.5 sm:px-3">
-          <p className="font-mono text-[9px] leading-tight tracking-wide text-[#8B98AD] uppercase sm:text-[11px]">
+          <p className="font-mono text-[11px] leading-tight tracking-wide text-[#8B9BB4] uppercase">
             {t.stats.todayBlocks}
           </p>
           <p
@@ -68,7 +68,7 @@ export function StatsPanel({ stats, t }: StatsPanelProps) {
         </div>
 
         <div className="border-2 border-[#2A3548] bg-[#0D1117] px-2 py-2.5 sm:px-3">
-          <p className="font-mono text-[9px] leading-tight tracking-wide text-[#8B98AD] uppercase sm:text-[11px]">
+          <p className="font-mono text-[11px] leading-tight tracking-wide text-[#8B9BB4] uppercase">
             {t.stats.todayMinutes}
           </p>
           <p
@@ -81,7 +81,7 @@ export function StatsPanel({ stats, t }: StatsPanelProps) {
         </div>
 
         <div className="border-2 border-[#2A3548] bg-[#0D1117] px-2 py-2.5 sm:px-3">
-          <p className="font-mono text-[9px] leading-tight tracking-wide text-[#8B98AD] uppercase sm:text-[11px]">
+          <p className="font-mono text-[11px] leading-tight tracking-wide text-[#8B9BB4] uppercase">
             {t.stats.streakDays}
           </p>
           <p
@@ -121,7 +121,7 @@ export function StatsPanel({ stats, t }: StatsPanelProps) {
                       ? 'text-[#22D3EE]'
                       : hasActivity
                         ? 'text-[#34D399]'
-                        : 'text-[#4B5B73]'
+                        : 'text-[#8B9BB4]'
                   }`}
                 >
                   {day.blocks > 0 ? day.blocks : '0'}

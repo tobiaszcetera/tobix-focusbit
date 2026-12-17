@@ -1,6 +1,6 @@
 # FocusBit Timer
 
-Minimalist retro Pomodoro timer and offline deep-work tracker for **[focusbit.tobix.app](https://focusbit.tobix.app/)**.
+Minimalist retro Pomodoro timer and local-first deep-work tracker for **[focusbit.tobix.app](https://focusbit.tobix.app/)**.
 
 ## Features
 - **Drift-Free Timer Engine:** Timestamp-anchored (`targetEndMs`) countdown immune to browser tab throttling across Focus, Short Break, and Long Break phases.
@@ -8,7 +8,7 @@ Minimalist retro Pomodoro timer and offline deep-work tracker for **[focusbit.to
 - **Task Queue:** Lightweight local task list with active task assignment, per-task pomodoro counters, completion toggling, and one-click done cleanup.
 - **Deep-Work Stats:** Daily completed blocks, focus minutes, streak calculation, and a 7-day activity bar chart stored purely in `localStorage`.
 - **Bilingual & Keyboard-First:** Instant EN/PL switch, dynamic tab title countdown, and input-safe keyboard shortcuts (`Space`, `R`, `S`, `1`/`2`/`3`, `M`).
-- **Zero Trackers:** Fully offline-capable client app with no analytics, no telemetry, and no third-party cookies.
+- **Zero Trackers:** Purely client-side local-first app with no analytics, no telemetry, and no third-party cookies.
 
 ## Tech Stack
 - React 19 + TypeScript (strict)

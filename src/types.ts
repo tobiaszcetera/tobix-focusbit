@@ -35,10 +35,25 @@ export interface DailyStats {
   focusMinutes: number;
 }
 
+export interface StreakData {
+  count: number;
+  lastDate: string | null;
+}
+
+export interface TimerSnapshot {
+  mode: TimerMode;
+  remainingMs: number;
+  targetEndMs: number | null;
+  isRunning: boolean;
+  completedFocusBlocks: number;
+}
+
 export interface FocusBitData {
   tasks: TaskItem[];
   activeTaskId: string | null;
   dailyStats: Record<string, DailyStats>;
+  streak?: StreakData;
+  timerSnapshot?: TimerSnapshot | null;
 }
 
 export interface TimerState {

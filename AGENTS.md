@@ -1,7 +1,7 @@
 # AGENTS.md — tobix-focusbit
 
 ## Overview
-Offline-first minimalist retro Pomodoro timer and deep-work tracker for `https://focusbit.tobix.app/`, deployed on Cloudflare Pages (`tobix-focusbit`).
+Local-first minimalist retro Pomodoro timer and deep-work tracker for `https://focusbit.tobix.app/`, deployed on Cloudflare Pages (`tobix-focusbit`).
 
 ## Tech Stack
 - React 19, TypeScript (strict), Vite 8, Tailwind CSS v4

@@ -54,16 +54,30 @@ function normalizeVolume(volumePct: number): number {
   return Math.min(1, Math.max(0, volumePct / 100));
 }
 
-function crossfadeLoopEdges(samples: Float32Array): void {
-  const fadeLength = Math.min(1024, Math.floor(samples.length / 8));
-  if (fadeLength <= 1) {
-    return;
+/**
+ * Blends the tail seam of a loop noise buffer into the head and trims fadeLength samples to eliminate discontinuities.
+ */
+export function crossfadeAndTrimLoopBuffer(
+  samples: Float32Array,
+  requestedFadeLength = 1024,
+): Float32Array {
+  if (samples.length <= 4) {
+    return samples.slice();
   }
-  const tailStart = samples.length - fadeLength;
+  const fadeLength = Math.max(
+    1,
+    Math.min(requestedFadeLength, Math.floor(samples.length / 8)),
+  );
+  if (samples.length - fadeLength <= 1) {
+    return samples.slice();
+  }
+  const outputLength = samples.length - fadeLength;
+  const trimmed = samples.slice(0, outputLength);
   for (let i = 0; i < fadeLength; i += 1) {
     const blend = i / fadeLength;
-    samples[i] = samples[i] * blend + samples[tailStart + i] * (1 - blend);
+    trimmed[i] = samples[i] * blend + samples[outputLength + i] * (1 - blend);
   }
+  return trimmed;
 }
 
 function fillBrownNoise(samples: Float32Array): void {
@@ -101,16 +115,17 @@ function fillRainNoise(samples: Float32Array): void {
 
 function createAmbientBuffer(ctx: AudioContext, mode: ActiveAmbientMode): AudioBuffer {
   const sampleRate = ctx.sampleRate > 0 ? ctx.sampleRate : 44100;
-  const length = Math.max(256, Math.floor(sampleRate * 3));
-  const buffer = ctx.createBuffer(1, length, sampleRate);
-  const channel = buffer.getChannelData(0);
+  const rawLength = Math.max(256, Math.floor(sampleRate * 3));
+  const rawSamples = new Float32Array(rawLength);
 
   if (mode === 'brown') {
-    fillBrownNoise(channel);
+    fillBrownNoise(rawSamples);
   } else {
-    fillRainNoise(channel);
+    fillRainNoise(rawSamples);
   }
-  crossfadeLoopEdges(channel);
+  const looped = crossfadeAndTrimLoopBuffer(rawSamples);
+  const buffer = ctx.createBuffer(1, looped.length, sampleRate);
+  buffer.getChannelData(0).set(looped);
   return buffer;
 }
 
@@ -145,13 +160,15 @@ function createAmbientFilters(ctx: AudioContext, mode: ActiveAmbientMode): Biqua
 export class FocusAudioEngine {
   private ctx: AudioContext | null = null;
   private ambient: AmbientNodes | null = null;
+  private unlocked = false;
 
   /**
    * Lazily initializes and resumes the AudioContext inside a user gesture handler.
    */
   unlock(): void {
+    this.unlocked = true;
     const ctx = this.ensureContext();
-    if (ctx && ctx.state === 'suspended') {
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') {
       void ctx.resume().catch(() => {});
     }
   }
@@ -175,8 +192,8 @@ export class FocusAudioEngine {
    */
   syncAmbient(mode: AmbientMode, soundEnabled: boolean, volumePct: number): void {
     const volume = normalizeVolume(volumePct);
-    if (!soundEnabled || mode === 'off' || volume <= 0) {
-      this.stopAmbient();
+    if (!soundEnabled || mode === 'off' || volume <= 0 || !this.unlocked) {
+      this.stopAmbient(!this.unlocked);
       return;
     }
 
@@ -184,7 +201,7 @@ export class FocusAudioEngine {
     if (!ctx) {
       return;
     }
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running' && ctx.state !== 'closed') {
       void ctx.resume().catch(() => {});
     }
 
@@ -220,7 +237,8 @@ export class FocusAudioEngine {
    * Stops all active ambient nodes and closes the underlying AudioContext.
    */
   dispose(): void {
-    this.stopAmbient();
+    this.stopAmbient(true);
+    this.unlocked = false;
     if (this.ctx) {
       const ctx = this.ctx;
       this.ctx = null;
@@ -252,7 +270,7 @@ export class FocusAudioEngine {
     volumePct: number,
   ): void {
     const masterVolume = normalizeVolume(volumePct);
-    if (!soundEnabled || masterVolume <= 0) {
+    if (!soundEnabled || masterVolume <= 0 || !this.unlocked) {
       return;
     }
 
@@ -260,7 +278,7 @@ export class FocusAudioEngine {
     if (!ctx) {
       return;
     }
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running' && ctx.state !== 'closed') {
       void ctx.resume().catch(() => {});
     }
 
@@ -312,25 +330,80 @@ export class FocusAudioEngine {
     }
   }
 
-  private stopAmbient(): void {
+  private stopAmbient(immediate = false): void {
     if (!this.ambient) {
       return;
     }
     const { source, filters, gain } = this.ambient;
     this.ambient = null;
-    try {
-      source.stop();
-    } catch {
-      // Source may already be stopped
-    }
-    try {
-      source.disconnect();
-      for (const filter of filters) {
-        filter.disconnect();
+    const ctx = this.ctx;
+
+    let cleanedUp = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const cleanup = () => {
+      if (cleanedUp) {
+        return;
       }
-      gain.disconnect();
+      cleanedUp = true;
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      try {
+        source.disconnect();
+        for (const filter of filters) {
+          filter.disconnect();
+        }
+        gain.disconnect();
+      } catch {
+        // Ignore disconnect errors during teardown
+      }
+    };
+
+    if (
+      immediate ||
+      !ctx ||
+      ctx.state === 'closed' ||
+      typeof gain.gain.linearRampToValueAtTime !== 'function'
+    ) {
+      try {
+        source.stop();
+      } catch {
+        // Source may already be stopped
+      }
+      cleanup();
+      return;
+    }
+
+    const now = ctx.currentTime;
+    const fadeSeconds = 0.025;
+    const stopAt = now + fadeSeconds + 0.005;
+    try {
+      if (typeof gain.gain.cancelScheduledValues === 'function') {
+        gain.gain.cancelScheduledValues(now);
+      }
+      const startGain =
+        typeof gain.gain.value === 'number' &&
+        Number.isFinite(gain.gain.value) &&
+        gain.gain.value > 0.0001
+          ? gain.gain.value
+          : 0.0001;
+      if (typeof gain.gain.setValueAtTime === 'function') {
+        gain.gain.setValueAtTime(startGain, now);
+      }
+      gain.gain.linearRampToValueAtTime(0.0001, now + fadeSeconds);
+      source.onended = cleanup;
+      source.stop(stopAt);
+      if (!cleanedUp && typeof setTimeout === 'function') {
+        fallbackTimer = setTimeout(cleanup, 60);
+      }
     } catch {
-      // Ignore disconnect errors during teardown
+      try {
+        source.stop();
+      } catch {
+        // Source may already be stopped
+      }
+      cleanup();
     }
   }
 }

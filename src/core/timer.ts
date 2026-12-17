@@ -1,5 +1,5 @@
 import type { FocusBitTranslations } from '../i18n';
-import type { FocusBitSettings, TimerMode, TimerState } from '../types';
+import type { FocusBitSettings, TimerMode, TimerSnapshot, TimerState } from '../types';
 
 export const DURATION_LIMITS = {
   focusMin: 1,
@@ -177,14 +177,43 @@ export function tickTimer(
   };
 }
 
+export interface PhaseTransitionResult {
+  nextState: TimerState;
+  completedMode: TimerMode;
+  completedMinutes: number;
+}
+
+export interface RestoredTimerResult {
+  state: TimerState;
+  expiredFocusCompletion: {
+    completedMinutes: number;
+    completedAtMs: number;
+  } | null;
+}
+
 /**
- * Transitions from a completed or skipped phase to the next mode and applies auto-start preferences.
+ * Attributes a completed countdown block to min(nowMs, previousTargetEndMs) so overnight sleep credits the intended local day.
  */
-export function completePhase(
+export function resolveCompletionTimestamp(
+  nowMs: number,
+  previousTargetEndMs: number | null,
+): number {
+  if (
+    typeof previousTargetEndMs === 'number' &&
+    Number.isFinite(previousTargetEndMs) &&
+    previousTargetEndMs > 0
+  ) {
+    return Math.min(nowMs, previousTargetEndMs);
+  }
+  return nowMs;
+}
+
+function transitionPhase(
   state: TimerState,
   settings: FocusBitSettings,
-  nowMs: number = Date.now(),
-): { nextState: TimerState; completedMode: TimerMode; completedMinutes: number } {
+  nowMs: number,
+  countFocusCompletion: boolean,
+): PhaseTransitionResult {
   const completedMode = state.mode;
   const fallbackMs = getModeDurationMs(completedMode, settings);
   const completedMs = state.durationMs > 0 ? state.durationMs : fallbackMs;
@@ -202,8 +231,12 @@ export function completePhase(
   let shouldAutoStart: boolean;
 
   if (completedMode === 'focus') {
-    nextCompletedFocusBlocks += 1;
-    nextMode = nextCompletedFocusBlocks >= interval ? 'longBreak' : 'shortBreak';
+    if (countFocusCompletion) {
+      nextCompletedFocusBlocks += 1;
+      nextMode = nextCompletedFocusBlocks >= interval ? 'longBreak' : 'shortBreak';
+    } else {
+      nextMode = 'shortBreak';
+    }
     shouldAutoStart = settings.autoStartBreaks;
   } else {
     nextMode = 'focus';
@@ -220,6 +253,112 @@ export function completePhase(
     nextState,
     completedMode,
     completedMinutes,
+  };
+}
+
+/**
+ * Transitions from a naturally completed phase to the next mode and increments cycle counters for focus blocks.
+ */
+export function completePhase(
+  state: TimerState,
+  settings: FocusBitSettings,
+  nowMs: number = Date.now(),
+): PhaseTransitionResult {
+  return transitionPhase(state, settings, nowMs, true);
+}
+
+/**
+ * Skips the current phase without incrementing completedFocusBlocks in the Pomodoro cycle.
+ */
+export function skipPhase(
+  state: TimerState,
+  settings: FocusBitSettings,
+  nowMs: number = Date.now(),
+): PhaseTransitionResult {
+  return transitionPhase(state, settings, nowMs, false);
+}
+
+/**
+ * Serializes active timer runtime state for persistence inside focusbit_data_v1.
+ */
+export function createTimerSnapshot(state: TimerState): TimerSnapshot {
+  return {
+    mode: state.mode,
+    remainingMs: Math.max(0, state.remainingMs),
+    targetEndMs: state.status === 'running' ? state.targetEndMs : null,
+    isRunning: state.status === 'running' && state.targetEndMs !== null,
+    completedFocusBlocks: Math.max(0, Math.floor(state.completedFocusBlocks)),
+  };
+}
+
+/**
+ * Restores a persisted TimerSnapshot, completing expired focus blocks at min(nowMs, targetEndMs).
+ */
+export function restoreTimerFromSnapshot(
+  snapshot: TimerSnapshot | null | undefined,
+  settings: FocusBitSettings,
+  nowMs: number = Date.now(),
+): RestoredTimerResult {
+  if (!snapshot) {
+    return {
+      state: createInitialTimerState(settings),
+      expiredFocusCompletion: null,
+    };
+  }
+
+  const durationMs = getModeDurationMs(snapshot.mode, settings);
+  const completedFocusBlocks = Math.max(0, Math.floor(snapshot.completedFocusBlocks));
+
+  if (snapshot.isRunning && snapshot.targetEndMs !== null) {
+    const remainingMs = Math.max(0, snapshot.targetEndMs - nowMs);
+    if (remainingMs === 0) {
+      const completedAtMs = resolveCompletionTimestamp(nowMs, snapshot.targetEndMs);
+      const finishedState: TimerState = {
+        mode: snapshot.mode,
+        status: 'idle',
+        durationMs,
+        remainingMs: 0,
+        targetEndMs: null,
+        completedFocusBlocks,
+      };
+      const transition = completePhase(finishedState, settings, nowMs);
+      return {
+        state: transition.nextState,
+        expiredFocusCompletion:
+          transition.completedMode === 'focus'
+            ? {
+                completedMinutes: transition.completedMinutes,
+                completedAtMs,
+              }
+            : null,
+      };
+    }
+
+    return {
+      state: {
+        mode: snapshot.mode,
+        status: 'running',
+        durationMs,
+        remainingMs: Math.min(durationMs, remainingMs),
+        targetEndMs: snapshot.targetEndMs,
+        completedFocusBlocks,
+      },
+      expiredFocusCompletion: null,
+    };
+  }
+
+  const clampedRemaining = Math.min(durationMs, Math.max(0, snapshot.remainingMs));
+  const isIdle = clampedRemaining === 0 || clampedRemaining === durationMs;
+  return {
+    state: {
+      mode: snapshot.mode,
+      status: isIdle ? 'idle' : 'paused',
+      durationMs,
+      remainingMs: isIdle ? durationMs : clampedRemaining,
+      targetEndMs: null,
+      completedFocusBlocks,
+    },
+    expiredFocusCompletion: null,
   };
 }
 
