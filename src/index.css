@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+@theme {
+  --font-pixel: "Silkscreen", ui-monospace, monospace;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-bg-deep: #0D1117;
+  --color-bg-surface: #141923;
+  --color-bg-elevated: #1A2230;
+  --color-border-pixel: #2A3548;
+  --color-border-bright: #3B4B66;
+
+  --color-accent-cyan: #22D3EE;
+  --color-accent-emerald: #34D399;
+  --color-accent-amber: #FBBF24;
+}
+
+@layer utilities {
+  .font-pixel {
+    font-family: var(--font-pixel);
+  }
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+  .font-sans {
+    font-family: var(--font-sans);
+  }
+}
+
+@layer base {
+  html {
+    background-color: #0D1117;
+    color: #E6EDF3;
+    font-family: var(--font-sans);
+    color-scheme: dark;
+    overflow-x: hidden;
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: #0D1117;
+    color: #E6EDF3;
+    min-height: 100dvh;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid #22D3EE;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Modern Hi-Bit Pixel Bevel & Tactile Controls matching tobix.app */
+  .pixel-card {
+    background-color: #141923;
+    border: 2px solid #2A3548;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.05),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.35),
+      4px 4px 0 #070A0F;
+    transition:
+      transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .pixel-panel {
+    background-color: #141923;
+    border: 2px solid #2A3548;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.04),
+      4px 4px 0 #070A0F;
+  }
+
+  .pixel-btn {
+    border: 2px solid #2A3548;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.14),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.28),
+      3px 3px 0 #06080C;
+    transition:
+      transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 120ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .pixel-btn:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.2),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.3),
+      4px 4px 0 #06080C;
+  }
+
+  .pixel-btn:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow:
+      inset 0 2px 0 rgba(0, 0, 0, 0.25),
+      1px 1px 0 #06080C;
+  }
+
+  .pixel-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .pixel-img {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* Subtle dot-grid architectural texture */
+  .bg-pixel-grid {
+    background-image: radial-gradient(rgba(148, 163, 184, 0.11) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  .timer-digits {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+
+  .pixel-range {
+    accent-color: #22D3EE;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .pixel-card,
+  .pixel-btn {
+    transition: none !important;
+  }
+  .pixel-btn:hover:not(:disabled),
+  .pixel-btn:active:not(:disabled) {
+    transform: none !important;
+  }
+}
