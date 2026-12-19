@@ -37,6 +37,39 @@ export const DEFAULT_SETTINGS: FocusBitSettings = {
 };
 
 const VALID_LOCALES: ReadonlySet<Locale> = new Set(['en', 'pl']);
+
+export interface ResolveLocaleInput {
+  pathname: string;
+  savedLocale?: string | null;
+  languages?: readonly string[] | null;
+}
+
+export function resolveInitialLocale({
+  pathname,
+  savedLocale,
+  languages,
+}: ResolveLocaleInput): Locale {
+  if (pathname === '/pl' || pathname.startsWith('/pl/')) {
+    return 'pl';
+  }
+  if (savedLocale === 'pl' || savedLocale === 'en') {
+    return savedLocale;
+  }
+  const preferred = languages?.find((lang) => typeof lang === 'string' && lang.trim().length > 0);
+  return preferred?.trim().toLowerCase().startsWith('pl') ? 'pl' : 'en';
+}
+
+export function getBrowserLanguages(): readonly string[] {
+  if (typeof navigator === 'undefined') {
+    return [];
+  }
+  if (Array.isArray(navigator.languages) && navigator.languages.length > 0) {
+    return navigator.languages;
+  }
+  return typeof navigator.language === 'string' && navigator.language.trim()
+    ? [navigator.language]
+    : [];
+}
 const VALID_AMBIENT_MODES: ReadonlySet<AmbientMode> = new Set(['off', 'rain', 'brown']);
 const VALID_TIMER_MODES: ReadonlySet<TimerMode> = new Set(['focus', 'shortBreak', 'longBreak']);
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -260,19 +293,42 @@ export function sanitizeSettings(raw: unknown): FocusBitSettings {
 /**
  * Loads and sanitizes FocusBit settings from focusbit_settings_v1 safely.
  */
-export function loadSettings(storage?: StorageLike | null): FocusBitSettings {
+export function loadSettings(
+  storage?: StorageLike | null,
+  options?: { pathname?: string; languages?: readonly string[] | null },
+): FocusBitSettings {
+  const pathname = options?.pathname ?? '';
+  const languages = options?.languages;
+  const fallbackLocale =
+    options !== undefined ? resolveInitialLocale({ pathname, languages }) : DEFAULT_SETTINGS.locale;
+  const defaults: FocusBitSettings = { ...DEFAULT_SETTINGS, locale: fallbackLocale };
+
   const store = resolveStorage(storage);
   if (!store) {
-    return { ...DEFAULT_SETTINGS };
+    return defaults;
   }
   try {
     const raw = store.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) {
-      return { ...DEFAULT_SETTINGS };
+      return defaults;
     }
-    return sanitizeSettings(JSON.parse(raw));
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed)) {
+      return defaults;
+    }
+    const sanitized = sanitizeSettings(parsed);
+    if (options !== undefined) {
+      const hasSavedLocale = VALID_LOCALES.has(parsed.locale as Locale);
+      const locale = resolveInitialLocale({
+        pathname,
+        savedLocale: hasSavedLocale ? (parsed.locale as Locale) : null,
+        languages,
+      });
+      return { ...sanitized, locale };
+    }
+    return sanitized;
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return defaults;
   }
 }
 

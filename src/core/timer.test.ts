@@ -16,6 +16,7 @@ import {
   MAX_TASK_TITLE_LENGTH,
   pruneDailyStats,
   recordCompletedFocusSession,
+  resolveInitialLocale,
   RETENTION_DAYS,
   sanitizeSettings,
   saveData,
@@ -650,6 +651,76 @@ describe('storage and sanitization', () => {
     );
     assert.equal(reactivated.tasks[0].done, false);
     assert.equal(reactivated.activeTaskId, 't1');
+  });
+});
+
+describe('resolveInitialLocale', () => {
+  it('forces pl on /pl and /pl/ even when saved locale is en', () => {
+    assert.equal(
+      resolveInitialLocale({ pathname: '/pl', savedLocale: 'en', languages: ['en-US'] }),
+      'pl',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/pl/', savedLocale: 'en', languages: ['en-US'] }),
+      'pl',
+    );
+  });
+
+  it('respects explicit saved locale on / over navigator languages', () => {
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: 'en', languages: ['pl-PL', 'en-US'] }),
+      'en',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: 'pl', languages: ['en-US'] }),
+      'pl',
+    );
+  });
+
+  it('detects pl from languages when no locale is saved on /', () => {
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: null, languages: ['pl-PL', 'en-US'] }),
+      'pl',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: undefined, languages: ['PL'] }),
+      'pl',
+    );
+  });
+
+  it('falls back to en on / without saved locale and non-pl or missing languages', () => {
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: null, languages: ['en-US'] }),
+      'en',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: null, languages: [] }),
+      'en',
+    );
+    assert.equal(
+      resolveInitialLocale({ pathname: '/', savedLocale: null, languages: undefined }),
+      'en',
+    );
+  });
+
+  it('integrates with loadSettings without overriding existing settings keys', () => {
+    const { storage, store } = createMemoryStorage();
+    assert.equal(loadSettings(storage, { pathname: '/', languages: ['pl-PL'] }).locale, 'pl');
+    assert.equal(loadSettings(storage, { pathname: '/', languages: ['en-US'] }).locale, 'en');
+    assert.equal(loadSettings(storage, { pathname: '/pl/', languages: ['en-US'] }).locale, 'pl');
+
+    // Missing locale field inside saved settings falls back to navigator.languages
+    store.set(SETTINGS_STORAGE_KEY, JSON.stringify({ focusMinutes: 40 }));
+    const withoutLocale = loadSettings(storage, { pathname: '/', languages: ['pl-PL'] });
+    assert.equal(withoutLocale.locale, 'pl');
+    assert.equal(withoutLocale.focusMinutes, 40);
+
+    // Explicit saved 'en' is preserved on /, overridden to 'pl' on /pl/
+    store.set(SETTINGS_STORAGE_KEY, JSON.stringify({ locale: 'en', focusMinutes: 50 }));
+    assert.equal(loadSettings(storage, { pathname: '/', languages: ['pl-PL'] }).locale, 'en');
+    const onPl = loadSettings(storage, { pathname: '/pl/', languages: ['en-US'] });
+    assert.equal(onPl.locale, 'pl');
+    assert.equal(onPl.focusMinutes, 50);
   });
 });
 

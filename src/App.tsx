@@ -10,6 +10,7 @@ import {
   clearCompletedTasks,
   computeStats,
   deleteTask,
+  getBrowserLanguages,
   loadData,
   loadSettings,
   MAX_TASK_TITLE_LENGTH,
@@ -59,7 +60,10 @@ function buildInitialSessionState(): {
   data: FocusBitData;
   timerState: TimerState;
 } {
-  const settings = loadSettings();
+  const settings = loadSettings(undefined, {
+    pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
+    languages: getBrowserLanguages(),
+  });
   const now = Date.now();
   let data = loadData(undefined, new Date(now));
 
@@ -169,9 +173,16 @@ export default function App() {
     saveData(data);
   }, [data]);
 
-  // Sync <html lang>
+  // Sync <html lang> and canonical URL
   useEffect(() => {
     document.documentElement.lang = settings.locale;
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonical) {
+      canonical.href =
+        settings.locale === 'pl'
+          ? 'https://focusbit.tobix.app/pl/'
+          : 'https://focusbit.tobix.app/';
+    }
   }, [settings.locale]);
 
   // Sync dynamic document.title
@@ -302,10 +313,20 @@ export default function App() {
   );
 
   const handleToggleLocale = useCallback(() => {
+    const nextLocale = settingsRef.current.locale === 'en' ? 'pl' : 'en';
     setSettings((prev) => ({
       ...prev,
-      locale: prev.locale === 'en' ? 'pl' : 'en',
+      locale: nextLocale,
     }));
+    if (typeof window !== 'undefined') {
+      const { pathname, hash } = window.location;
+      if (pathname === '/' || pathname === '/pl' || pathname === '/pl/') {
+        const nextPath = nextLocale === 'pl' ? '/pl/' : '/';
+        if (pathname !== nextPath) {
+          window.history.replaceState(null, '', `${nextPath}${hash}`);
+        }
+      }
+    }
   }, []);
 
   const handleToggleMute = useCallback(() => {
