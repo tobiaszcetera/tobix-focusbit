@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { TRANSLATIONS } from '../i18n';
-import type { FocusBitData, FocusBitSettings } from '../types';
-import { crossfadeAndTrimLoopBuffer, FocusAudioEngine } from './audio';
+import { CHIME_PRESETS, type FocusBitData, type FocusBitSettings } from '../types';
+import { FocusAudioEngine } from './audio';
 import {
   addTask,
   clearCompletedTasks,
@@ -127,6 +127,8 @@ describe('timer core logic', () => {
 
     const running = startTimer(idle, 1_000);
     assert.equal(syncIdleTimerDuration(running, settings2), running);
+    const paused = pauseTimer(running, 2_000);
+    assert.equal(syncIdleTimerDuration(paused, settings2), paused);
 
     const switched = switchMode(running, 'shortBreak', settings2);
     assert.equal(switched.mode, 'shortBreak');
@@ -247,6 +249,7 @@ describe('timer core logic', () => {
 
     const idle = createInitialTimerState(DEFAULT_SETTINGS);
     assert.equal(formatDocumentTitle(idle, TRANSLATIONS.en), TRANSLATIONS.en.documentTitle.idle);
+    assert.match(formatDocumentTitle(idle, TRANSLATIONS.pl), /Minimalistyczny timer Pomodoro/);
 
     const running = startTimer(idle, 0);
     assert.equal(formatDocumentTitle(running, TRANSLATIONS.pl), '25:00 · Skupienie — FocusBit');
@@ -257,6 +260,36 @@ describe('timer core logic', () => {
 });
 
 describe('storage and sanitization', () => {
+  it('ignores legacy ambientMode without resetting other v1 settings', () => {
+    const legacy = {
+      locale: 'pl', focusMinutes: 48, shortBreakMinutes: 8, longBreakMinutes: 22,
+      longBreakInterval: 3, autoStartBreaks: true, autoStartFocus: true,
+      soundEnabled: false, soundVolume: 35,
+    };
+    for (const ambientMode of ['rain', 'brown', 'off', null]) {
+      const raw = { ...legacy, ambientMode };
+      const { storage, store } = createMemoryStorage({ [SETTINGS_STORAGE_KEY]: JSON.stringify(raw) });
+      const expected = { ...legacy, chimePreset: 'retroChime' };
+      assert.deepEqual(sanitizeSettings(raw), expected);
+      assert.deepEqual(loadSettings(storage), expected);
+      saveSettings(loadSettings(storage), storage);
+      assert.deepEqual(JSON.parse(store.get(SETTINGS_STORAGE_KEY)!), expected);
+      assert.deepEqual([...store.keys()], ['focusbit_settings_v1']);
+    }
+  });
+
+  it('round-trips all chime presets and defaults missing or invalid values to retroChime', () => {
+    const { storage } = createMemoryStorage();
+    for (const chimePreset of ['retroChime', 'victory8Bit', 'softBell', 'doublePulse'] as const) {
+      saveSettings({ ...DEFAULT_SETTINGS, chimePreset }, storage);
+      assert.equal(loadSettings(storage).chimePreset, chimePreset);
+      assert.equal(sanitizeSettings({ chimePreset, ambientMode: 'rain' }).chimePreset, chimePreset);
+    }
+    for (const chimePreset of [undefined, null, 2, 'rain', ['softBell']]) {
+      assert.equal(sanitizeSettings({ chimePreset }).chimePreset, 'retroChime');
+    }
+  });
+
   it('sanitizes corrupted JSON, invalid types, and out-of-range settings using exact keys', () => {
     const { storage, store } = createMemoryStorage({
       [SETTINGS_STORAGE_KEY]: '{bad json',
@@ -280,7 +313,7 @@ describe('storage and sanitization', () => {
       autoStartFocus: true,
       soundEnabled: false,
       soundVolume: 150,
-      ambientMode: 'ocean',
+      chimePreset: 'invalid',
     });
 
     assert.deepEqual(dirtySettings, {
@@ -293,7 +326,7 @@ describe('storage and sanitization', () => {
       autoStartFocus: true,
       soundEnabled: false,
       soundVolume: 100,
-      ambientMode: 'off',
+      chimePreset: 'retroChime',
     });
 
     saveSettings(dirtySettings, storage);
@@ -729,167 +762,94 @@ describe('FocusAudioEngine', () => {
     const engine = new FocusAudioEngine();
     assert.doesNotThrow(() => {
       engine.unlock();
-      engine.playFocusCompleteChime(true, 80);
-      engine.playBreakCompleteChime(true, 80);
-      engine.syncAmbient('rain', true, 70);
-      engine.syncAmbient('off', true, 70);
+      engine.playChime('focus', DEFAULT_SETTINGS);
+      engine.playChime('shortBreak', DEFAULT_SETTINGS);
       engine.dispose();
     });
   });
 
-  it('unlocks, synthesizes chimes, switches ambient nodes cleanly, and disposes resources', () => {
-    let stopCalls = 0;
-    let disconnectCalls = 0;
-    let closeCalls = 0;
-    let resumeCalls = 0;
-    let oscCount = 0;
-    let linearRampCalls = 0;
+  it('unlocks on demand, respects mute and volume, and cleans up all eight melodies', () => {
+    const pitches: number[] = [];
+    const peaks: number[] = [];
+    const oscillators: { onended: (() => void) | null }[] = [];
+    let disconnects = 0;
+    let closes = 0;
+    let resumes = 0;
 
     class MockAudioContext {
       state: AudioContextState = 'suspended';
       currentTime = 1;
-      sampleRate = 44100;
       destination = {};
 
-      resume(): Promise<void> {
-        resumeCalls += 1;
+      async resume() {
+        resumes++;
         this.state = 'running';
-        return Promise.resolve();
       }
-      close(): Promise<void> {
-        closeCalls += 1;
+      async close() {
+        closes++;
         this.state = 'closed';
-        return Promise.resolve();
       }
       createOscillator() {
-        oscCount += 1;
-        return {
-          type: 'sine',
-          frequency: { setValueAtTime: () => {} },
+        const osc = {
+          frequency: { setValueAtTime: (value: number) => pitches.push(value) },
           onended: null,
-          connect: () => {},
-          disconnect: () => {
-            disconnectCalls += 1;
-          },
-          start: () => {},
-          stop: () => {},
+          connect() {},
+          disconnect() { disconnects++; },
+          start() {},
+          stop() {},
         };
+        oscillators.push(osc);
+        return osc;
       }
       createGain() {
         return {
           gain: {
-            value: 1,
-            setValueAtTime: () => {},
-            linearRampToValueAtTime: () => {
-              linearRampCalls += 1;
-            },
-            exponentialRampToValueAtTime: () => {},
-            setTargetAtTime: () => {},
-            cancelScheduledValues: () => {},
+            setValueAtTime() {},
+            linearRampToValueAtTime: (value: number) => peaks.push(value),
+            exponentialRampToValueAtTime() {},
           },
-          connect: () => {},
-          disconnect: () => {
-            disconnectCalls += 1;
-          },
+          connect() {},
+          disconnect() { disconnects++; },
         };
-      }
-      createBiquadFilter() {
-        return {
-          type: 'lowpass',
-          frequency: { value: 350 },
-          Q: { value: 1 },
-          connect: () => {},
-          disconnect: () => {
-            disconnectCalls += 1;
-          },
-        };
-      }
-      createBuffer(_channels: number, length: number) {
-        const channelData = new Float32Array(length);
-        return { getChannelData: () => channelData };
-      }
-      createBufferSource() {
-        const sourceObj: {
-          buffer: null;
-          loop: boolean;
-          onended: (() => void) | null;
-          connect: () => void;
-          disconnect: () => void;
-          start: () => void;
-          stop: () => void;
-        } = {
-          buffer: null,
-          loop: false,
-          onended: null,
-          connect: () => {},
-          disconnect: () => {
-            disconnectCalls += 1;
-          },
-          start: () => {},
-          stop: () => {
-            stopCalls += 1;
-            sourceObj.onended?.();
-          },
-        };
-        return sourceObj;
       }
     }
 
-    const globalAny = globalThis as { AudioContext?: unknown };
-    const previousAudioContext = globalAny.AudioContext;
-    globalAny.AudioContext = MockAudioContext;
-
+    const scope = globalThis as { AudioContext?: unknown };
+    const previous = scope.AudioContext;
+    scope.AudioContext = MockAudioContext;
     try {
       const engine = new FocusAudioEngine();
+      engine.playChime('focus', DEFAULT_SETTINGS);
+      assert.equal(resumes, 0);
       engine.unlock();
-      assert.equal(resumeCalls, 1);
+      assert.equal(resumes, 1);
+      engine.playChime('focus', { ...DEFAULT_SETTINGS, soundEnabled: false });
+      engine.playChime('shortBreak', { ...DEFAULT_SETTINGS, soundVolume: 0 });
+      assert.equal(oscillators.length, 0);
 
-      // Muted chimes should not instantiate oscillators
-      engine.playFocusCompleteChime(false, 80);
-      assert.equal(oscCount, 0);
+      const melodies = new Set<string>();
+      for (const chimePreset of CHIME_PRESETS) {
+        const settings = { ...DEFAULT_SETTINGS, chimePreset };
+        engine.playChime('focus', settings);
+        assert.ok(pitches.length >= 2);
+        melodies.add(pitches.splice(0).join());
+        const focusPeak = Math.max(...peaks.splice(0));
+        const beforeEnd = disconnects;
+        oscillators.at(-1)?.onended?.();
+        assert.equal(disconnects, beforeEnd + 2);
 
-      engine.playFocusCompleteChime(true, 80);
-      assert.equal(oscCount, 4);
-
-      engine.playBreakCompleteChime(true, 80);
-      assert.equal(oscCount, 7);
-
-      // Ambient rain -> volume update (no node teardown) -> brown (fade + tears down rain) -> dispose
-      engine.syncAmbient('rain', true, 70);
-      engine.syncAmbient('rain', true, 40);
-      assert.equal(stopCalls, 0);
-
-      const rampsBeforeSwitch = linearRampCalls;
-      engine.syncAmbient('brown', true, 60);
-      assert.equal(linearRampCalls - rampsBeforeSwitch, 1);
-      assert.equal(stopCalls, 1);
-      assert.ok(disconnectCalls >= 4);
-
-      engine.dispose();
-      assert.equal(stopCalls, 2);
-      assert.equal(closeCalls, 1);
-    } finally {
-      if (previousAudioContext === undefined) {
-        delete globalAny.AudioContext;
-      } else {
-        globalAny.AudioContext = previousAudioContext;
+        engine.playChime('shortBreak', settings);
+        assert.ok(pitches.length >= 2);
+        melodies.add(pitches.splice(0).join());
+        assert.ok(Math.max(...peaks.splice(0)) < focusPeak);
       }
+      assert.equal(melodies.size, 8);
+      engine.dispose();
+      assert.equal(disconnects, oscillators.length * 2);
+      assert.equal(closes, 1);
+    } finally {
+      if (previous === undefined) delete scope.AudioContext;
+      else scope.AudioContext = previous;
     }
-  });
-
-  it('trims and crossfades loop buffer seam cleanly without discontinuity', () => {
-    const raw = new Float32Array(128);
-    for (let i = 0; i < raw.length; i += 1) {
-      raw[i] = i;
-    }
-    const looped = crossfadeAndTrimLoopBuffer(raw, 16);
-    assert.equal(looped.length, 112);
-    // index 0 uses raw[112] (t = 0) which immediately follows looped[111] = raw[111]
-    assert.equal(looped[0], raw[112]);
-    // middle crossfade point mixes raw[8] and raw[120] equally
-    assert.equal(looped[8], raw[8] * 0.5 + raw[120] * 0.5);
-    // untouched region past fade keeps exact original samples
-    assert.equal(looped[20], raw[20]);
-    assert.equal(looped[111], raw[111]);
   });
 });

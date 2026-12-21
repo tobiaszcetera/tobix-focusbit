@@ -9,7 +9,7 @@ export function Footer({ t }: FooterProps) {
     <footer className="mt-auto border-t-2 border-[#2A3548] bg-[#0D1117]/95 py-6">
       <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-4 px-3 sm:flex-row sm:items-center sm:px-6 lg:px-8">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 font-pixel text-xs tracking-wider text-[#E6EDF3]">
+          <div className="flex items-center gap-2 font-mono text-xs tracking-wider text-[#E6EDF3]">
             <svg
               viewBox="0 0 16 16"
               shapeRendering="crispEdges"
@@ -40,12 +40,12 @@ export function Footer({ t }: FooterProps) {
           </p>
         </div>
 
-        <nav aria-label="Footer links" className="flex flex-wrap items-center gap-3 sm:gap-4">
+        <nav aria-label={t.footer.links} className="flex flex-wrap items-center gap-3 sm:gap-4">
           <a
-            href="https://tobix.app/"
+            href={t.header.hubUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 border-2 border-[#2A3548] bg-[#141923] px-2.5 py-1.5 font-pixel text-[11px] text-[#22D3EE] transition-colors hover:border-[#22D3EE] hover:bg-[#1A2230]"
+            className="inline-flex items-center gap-1.5 border-2 border-[#2A3548] bg-[#141923] px-2.5 py-1.5 font-mono text-xs text-[#22D3EE] transition-colors hover:border-[#22D3EE] hover:bg-[#1A2230]"
           >
             <span>{t.footer.tobixApp}</span>
             <span aria-hidden="true">↗</span>

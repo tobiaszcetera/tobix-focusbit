@@ -12,29 +12,29 @@ export const DURATION_LIMITS = {
   intervalMax: 12,
 } as const;
 
-const MODE_DURATION_CONFIG: Record<
+export const MODE_DURATION_CONFIG: Record<
   TimerMode,
   {
-    pick: (settings: FocusBitSettings) => number;
+    key: `${TimerMode}Minutes`;
     min: number;
     max: number;
     fallback: number;
   }
 > = {
   focus: {
-    pick: (settings) => settings.focusMinutes,
+    key: 'focusMinutes',
     min: DURATION_LIMITS.focusMin,
     max: DURATION_LIMITS.focusMax,
     fallback: 25,
   },
   shortBreak: {
-    pick: (settings) => settings.shortBreakMinutes,
+    key: 'shortBreakMinutes',
     min: DURATION_LIMITS.shortBreakMin,
     max: DURATION_LIMITS.shortBreakMax,
     fallback: 5,
   },
   longBreak: {
-    pick: (settings) => settings.longBreakMinutes,
+    key: 'longBreakMinutes',
     min: DURATION_LIMITS.longBreakMin,
     max: DURATION_LIMITS.longBreakMax,
     fallback: 15,
@@ -56,7 +56,7 @@ export function clampDuration(val: number, min: number, max: number, fallback: n
  */
 export function getModeDurationMs(mode: TimerMode, settings: FocusBitSettings): number {
   const cfg = MODE_DURATION_CONFIG[mode];
-  return clampDuration(cfg.pick(settings), cfg.min, cfg.max, cfg.fallback) * 60_000;
+  return clampDuration(settings[cfg.key], cfg.min, cfg.max, cfg.fallback) * 60_000;
 }
 
 function buildIdleState(

@@ -4,7 +4,7 @@ Minimalist retro Pomodoro timer and local-first deep-work tracker for **[focusbi
 
 ## Features
 - **Drift-Free Timer Engine:** Timestamp-anchored (`targetEndMs`) countdown immune to browser tab throttling across Focus, Short Break, and Long Break phases.
-- **Procedural Web Audio Synth:** Synthesized retro completion chime plus zero-asset ambient rain and brown noise generators with volume control and mute toggle.
+- **Procedural Web Audio Synth:** Four completion chimes with softer break melodies, preview, volume control and mute toggle.
 - **Task Queue:** Lightweight local task list with active task assignment, per-task pomodoro counters, completion toggling, and one-click done cleanup.
 - **Deep-Work Stats:** Daily completed blocks, focus minutes, streak calculation, and a 7-day activity bar chart stored purely in `localStorage`.
 - **Bilingual & Keyboard-First:** Instant EN/PL switch, dynamic tab title countdown, and input-safe keyboard shortcuts (`Space`, `R`, `S`, `1`/`2`/`3`, `M`).

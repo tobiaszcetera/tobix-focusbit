@@ -37,9 +37,7 @@ import {
   tickTimer,
 } from './core/timer';
 import { TRANSLATIONS } from './i18n';
-import type { AmbientMode, FocusBitData, FocusBitSettings, TimerMode, TimerState } from './types';
-
-const AMBIENT_CYCLE: readonly AmbientMode[] = ['off', 'rain', 'brown'];
+import type { ChimePreset, FocusBitData, FocusBitSettings, TimerMode, TimerState } from './types';
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -98,7 +96,6 @@ export default function App() {
   const [data, setData] = useState<FocusBitData>(initialSession.data);
   const [timerState, setTimerState] = useState<TimerState>(initialSession.timerState);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const t = TRANSLATIONS[settings.locale];
@@ -116,24 +113,18 @@ export default function App() {
 
   const unlockAudio = useCallback(() => {
     audioRef.current?.unlock();
-    setAudioUnlocked(true);
   }, []);
 
-  // Unlock AudioContext on first explicit user interaction if ambient sound is enabled in saved settings
+  // A restored countdown may already be running without a click on Start.
   useEffect(() => {
-    if (audioUnlocked || settings.ambientMode === 'off' || !settings.soundEnabled) {
-      return;
-    }
-    const handleFirstGesture = () => {
-      unlockAudio();
-    };
-    window.addEventListener('pointerdown', handleFirstGesture, { once: true, capture: true });
-    window.addEventListener('keydown', handleFirstGesture, { once: true, capture: true });
+    if (initialSession.timerState.status !== 'running') return;
+    window.addEventListener('pointerdown', unlockAudio, { once: true, capture: true });
+    window.addEventListener('keydown', unlockAudio, { once: true, capture: true });
     return () => {
-      window.removeEventListener('pointerdown', handleFirstGesture, { capture: true });
-      window.removeEventListener('keydown', handleFirstGesture, { capture: true });
+      window.removeEventListener('pointerdown', unlockAudio, true);
+      window.removeEventListener('keydown', unlockAudio, true);
     };
-  }, [audioUnlocked, settings.ambientMode, settings.soundEnabled, unlockAudio]);
+  }, [initialSession, unlockAudio]);
 
   // Persist settings on change
   useEffect(() => {
@@ -190,18 +181,6 @@ export default function App() {
     document.title = formatDocumentTitle(timerState, t);
   }, [timerState, t]);
 
-  // Sync Web Audio procedural ambient loop only after explicit user gesture
-  useEffect(() => {
-    if (!audioUnlocked) {
-      return;
-    }
-    audioRef.current?.syncAmbient(
-      settings.ambientMode,
-      settings.soundEnabled,
-      settings.soundVolume,
-    );
-  }, [audioUnlocked, settings.ambientMode, settings.soundEnabled, settings.soundVolume]);
-
   // Dispose audio engine cleanly on unmount
   useEffect(() => {
     return () => {
@@ -240,20 +219,13 @@ export default function App() {
         ...recordCompletedFocusSession(prevData, completedMinutes, new Date(completionTimestamp)),
         timerSnapshot: createTimerSnapshot(nextState),
       }));
-      audioRef.current?.playFocusCompleteChime(
-        currentSettings.soundEnabled,
-        currentSettings.soundVolume,
-      );
     } else {
       setData((prevData) => ({
         ...prevData,
         timerSnapshot: createTimerSnapshot(nextState),
       }));
-      audioRef.current?.playBreakCompleteChime(
-        currentSettings.soundEnabled,
-        currentSettings.soundVolume,
-      );
     }
+    audioRef.current?.playChime(completedMode, currentSettings);
   }, []);
 
   useEffect(() => {
@@ -330,24 +302,15 @@ export default function App() {
   }, []);
 
   const handleToggleMute = useCallback(() => {
-    unlockAudio();
+    if (settingsRef.current.soundEnabled) {
+      audioRef.current?.stop();
+    } else {
+      unlockAudio();
+    }
     setSettings((prev) => ({
       ...prev,
       soundEnabled: !prev.soundEnabled,
     }));
-  }, [unlockAudio]);
-
-  const handleCycleAmbient = useCallback(() => {
-    unlockAudio();
-    setSettings((prev) => {
-      const idx = AMBIENT_CYCLE.indexOf(prev.ambientMode);
-      const nextMode = AMBIENT_CYCLE[(idx + 1) % AMBIENT_CYCLE.length];
-      return {
-        ...prev,
-        ambientMode: nextMode,
-        soundEnabled: nextMode !== 'off' ? true : prev.soundEnabled,
-      };
-    });
   }, [unlockAudio]);
 
   const handleCloseSettings = useCallback(() => {
@@ -355,18 +318,14 @@ export default function App() {
   }, []);
 
   const handleSaveSettings = useCallback((nextSettings: FocusBitSettings) => {
-    unlockAudio();
     setSettings(nextSettings);
     setTimerState((prev) => syncIdleTimerDuration(prev, nextSettings));
-  }, [unlockAudio]);
+  }, []);
 
-  const handleTestChime = useCallback(
-    (volume: number) => {
-      unlockAudio();
-      audioRef.current?.playFocusCompleteChime(true, volume);
-    },
-    [unlockAudio],
-  );
+  const handleTestChime = useCallback((chimePreset: ChimePreset, soundVolume: number) => {
+    audioRef.current?.unlock();
+    audioRef.current?.playChime('focus', { chimePreset, soundVolume, soundEnabled: true });
+  }, []);
 
   // Task handlers
   const handleAddTask = useCallback((title: string) => {
@@ -405,6 +364,7 @@ export default function App() {
       }
 
       if (event.code === 'Space' || event.key === ' ') {
+        if (event.target instanceof HTMLElement && event.target.closest('button, summary')) return;
         event.preventDefault();
         if (event.repeat) {
           return;
@@ -482,6 +442,7 @@ export default function App() {
     [data, t.stats.weekdaysShort, nowTick],
   );
 
+  const muteLabel = settings.soundEnabled ? t.header.muteAudio : t.header.unmuteAudio;
   const shortcutList = [
     t.shortcuts.items.startPause,
     t.shortcuts.items.reset,
@@ -519,7 +480,7 @@ export default function App() {
               <rect x="7" y="8" width="2" height="2" fill="#FBBF24" />
             </svg>
             <div className="min-w-0">
-              <h1 className="truncate font-pixel text-xs tracking-normal text-[#E6EDF3] sm:text-base sm:tracking-wider">
+              <h1 className="truncate font-pixel text-sm tracking-normal text-[#E6EDF3] sm:text-base sm:tracking-wider">
                 {t.header.brand}
               </h1>
               <p className="hidden truncate font-mono text-[11px] text-[#8B98AD] md:block">
@@ -537,7 +498,7 @@ export default function App() {
               aria-label={t.header.switchLocaleLabel}
               title={t.header.switchLocaleLabel}
               data-testid="lang-toggle-btn"
-              className="shrink-0 cursor-pointer whitespace-nowrap border-2 border-[#2A3548] bg-[#141923] px-1.5 py-1.5 font-pixel text-[10px] text-[#E6EDF3] transition-colors hover:border-[#22D3EE] sm:px-2.5 sm:text-xs"
+              className="shrink-0 cursor-pointer whitespace-nowrap border-2 border-[#2A3548] bg-[#141923] px-1.5 py-1.5 font-mono text-xs text-[#E6EDF3] transition-colors hover:border-[#22D3EE] sm:px-2.5"
             >
               <span className={settings.locale === 'en' ? 'text-[#22D3EE]' : 'text-[#8B9BB4]'}>
                 EN
@@ -553,10 +514,10 @@ export default function App() {
               type="button"
               onClick={handleToggleMute}
               aria-pressed={!settings.soundEnabled}
-              aria-label={t.header.muteAudio}
-              title={t.header.muteAudio}
+              aria-label={muteLabel}
+              title={muteLabel}
               data-testid="mute-btn"
-              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-2 px-1.5 py-1.5 font-pixel text-[11px] transition-colors sm:px-2.5 sm:text-xs ${
+              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-2 px-1.5 py-1.5 font-mono text-xs transition-colors sm:px-2.5 ${
                 settings.soundEnabled
                   ? 'border-[#34D399] bg-[#34D399]/12 text-[#34D399]'
                   : 'border-[#2A3548] bg-[#141923] text-[#8B98AD] hover:border-[#3B4B66] hover:text-[#E6EDF3]'
@@ -587,46 +548,14 @@ export default function App() {
               </span>
             </button>
 
-            {/* Ambient Quick Pill */}
-            <button
-              type="button"
-              onClick={handleCycleAmbient}
-              aria-label={`${t.audio.ambientLabel}: ${t.audio.modes[settings.ambientMode]}`}
-              title={`${t.audio.ambientLabel}: ${t.audio.modes[settings.ambientMode]}`}
-              data-testid="ambient-cycle-btn"
-              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-2 px-1.5 py-1.5 font-pixel text-[11px] transition-colors sm:px-2.5 sm:text-xs ${
-                settings.ambientMode !== 'off' && settings.soundEnabled
-                  ? 'border-[#22D3EE] bg-[#22D3EE]/12 text-[#22D3EE]'
-                  : 'border-[#2A3548] bg-[#141923] text-[#9BA8BC] hover:border-[#3B4B66] hover:text-[#E6EDF3]'
-              }`}
-            >
-              <svg
-                viewBox="0 0 16 16"
-                shapeRendering="crispEdges"
-                className="h-3.5 w-3.5 shrink-0"
-                aria-hidden="true"
-              >
-                <rect x="2" y="9" width="2" height="5" fill="currentColor" />
-                <rect x="6" y="5" width="2" height="9" fill="currentColor" />
-                <rect x="10" y="7" width="2" height="7" fill="currentColor" />
-                <rect x="14" y="3" width="2" height="11" fill="currentColor" opacity="0.7" />
-              </svg>
-              <span className="hidden md:inline">
-                {t.audio.ambientLabel}: {t.audio.modes[settings.ambientMode]}
-              </span>
-            </button>
-
             {/* Settings Button */}
             <button
               type="button"
-              onClick={() => {
-                unlockAudio();
-                setSettingsOpen(true);
-              }}
+              onClick={() => setSettingsOpen(true)}
               aria-label={t.header.settings}
               title={t.header.settings}
               data-testid="settings-btn"
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-2 border-[#2A3548] bg-[#141923] px-1.5 py-1.5 font-pixel text-[11px] text-[#E6EDF3] transition-colors hover:border-[#FBBF24] hover:text-[#FBBF24] sm:px-2.5 sm:text-xs"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-2 border-[#2A3548] bg-[#141923] px-1.5 py-1.5 font-mono text-xs text-[#E6EDF3] transition-colors hover:border-[#FBBF24] hover:text-[#FBBF24] sm:px-2.5"
             >
               <svg
                 viewBox="0 0 16 16"
@@ -644,10 +573,10 @@ export default function App() {
 
             {/* Outbound Hub Link */}
             <a
-              href="https://tobix.app/"
+              href={t.header.hubUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap border-2 border-[#2A3548] bg-[#141923] px-1.5 py-1.5 font-pixel text-[10px] text-[#22D3EE] transition-colors hover:border-[#22D3EE] hover:bg-[#1A2230] sm:px-2.5 sm:text-xs"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap border-2 border-[#2A3548] bg-[#141923] px-1.5 py-1.5 font-mono text-xs text-[#22D3EE] transition-colors hover:border-[#22D3EE] hover:bg-[#1A2230] sm:px-2.5"
             >
               <span>{t.header.hubLink}</span>
               <span aria-hidden="true">↗</span>
@@ -664,7 +593,9 @@ export default function App() {
             <TimerDisplay
               timerState={timerState}
               formattedTime={formattedTime}
-              longBreakInterval={settings.longBreakInterval}
+              settings={settings}
+              onSaveSettings={handleSaveSettings}
+              hasOpenTasks={data.tasks.some((task) => !task.done)}
               activeTask={activeTask}
               t={t}
               onSelectMode={handleSelectMode}
@@ -680,7 +611,7 @@ export default function App() {
               data-testid="shortcuts-bar"
             >
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <span className="font-pixel text-[10px] tracking-wider text-[#8B98AD] uppercase">
+                <span className="font-mono text-xs tracking-wider text-[#8B98AD] uppercase">
                   {t.shortcuts.title}:
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
@@ -717,6 +648,28 @@ export default function App() {
             <StatsPanel stats={stats} t={t} />
           </div>
         </div>
+
+        <section
+          aria-labelledby="guide-title"
+          className="mt-10 grid gap-5 border-t border-[#2A3548] pt-6 lg:grid-cols-[0.85fr_1.15fr] lg:gap-12"
+        >
+          <div>
+            <h2 id="guide-title" className="font-pixel text-lg tracking-wide text-[#22D3EE]">
+              {t.guide.title}
+            </h2>
+            <p className="mt-2 max-w-prose text-sm leading-relaxed text-[#9BA8BC]">{t.guide.intro}</p>
+          </div>
+          <div className="divide-y divide-[#2A3548] text-sm">
+            {t.guide.questions.map(({ question, answer }) => (
+              <details key={question}>
+                <summary className="cursor-pointer py-3 font-medium marker:text-[#22D3EE] hover:text-[#22D3EE]">
+                  {question}
+                </summary>
+                <p className="pb-3 leading-relaxed text-[#9BA8BC]">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
       </main>
 
       <Footer t={t} />

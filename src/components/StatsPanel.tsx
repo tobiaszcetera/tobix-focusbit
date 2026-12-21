@@ -46,7 +46,7 @@ export function StatsPanel({ stats, t }: StatsPanelProps) {
             <rect x="6.5" y="6" width="3" height="8" fill="currentColor" />
             <rect x="11" y="2" width="3" height="12" fill="#22D3EE" />
           </svg>
-          <h2 id="stats-heading" className="font-pixel text-xs tracking-wider text-[#E6EDF3] uppercase sm:text-sm">
+          <h2 id="stats-heading" className="font-pixel text-sm tracking-wider text-[#E6EDF3] uppercase">
             {t.stats.title}
           </h2>
         </div>
@@ -143,7 +143,7 @@ export function StatsPanel({ stats, t }: StatsPanelProps) {
                 </div>
 
                 <span
-                  className={`truncate font-pixel text-[10px] ${
+                  className={`truncate font-mono text-xs ${
                     day.isToday ? 'text-[#22D3EE]' : 'text-[#8B98AD]'
                   }`}
                 >

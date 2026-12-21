@@ -1,10 +1,11 @@
-import type { AmbientMode, Locale, TimerMode, TimerStatus } from './types';
+import type { ChimePreset, Locale, TimerMode, TimerStatus } from './types';
 
 export interface FocusBitTranslations {
   header: {
     brand: string;
     subtitle: string;
     hubLink: string;
+    hubUrl: string;
     settings: string;
     muteAudio: string;
     unmuteAudio: string;
@@ -20,6 +21,11 @@ export interface FocusBitTranslations {
     reset: string;
     skip: string;
     cycleLabel: string;
+    presets: string;
+    idleOnly: string;
+    custom: string;
+    editMinutes: string;
+    progress: string;
   };
   shortcuts: {
     title: string;
@@ -32,11 +38,9 @@ export interface FocusBitTranslations {
     };
   };
   audio: {
-    title: string;
     soundOn: string;
     soundOff: string;
-    ambientLabel: string;
-    modes: Record<AmbientMode, string>;
+    presets: Record<ChimePreset, string>;
   };
   tasks: {
     title: string;
@@ -46,6 +50,7 @@ export interface FocusBitTranslations {
     emptyState: string;
     clearDone: string;
     activeBadge: string;
+    selectHint: string;
     pomodorosLabel: string;
     setActiveAria: string;
     toggleDoneAria: string;
@@ -73,7 +78,9 @@ export interface FocusBitTranslations {
     autoStartFocus: string;
     audioSection: string;
     soundVolume: string;
-    ambientMode: string;
+    chimePreset: string;
+    on: string;
+    off: string;
     testChime: string;
     save: string;
     resetDefaults: string;
@@ -84,7 +91,13 @@ export interface FocusBitTranslations {
     running: string;
     paused: string;
   };
+  guide: {
+    title: string;
+    intro: string;
+    questions: { question: string; answer: string }[];
+  };
   footer: {
+    links: string;
     tagline: string;
     tobixApp: string;
     privacy: string;
@@ -98,6 +111,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       brand: 'FOCUSBIT',
       subtitle: 'Minimalist Retro Pomodoro',
       hubLink: 'Tobix.app',
+      hubUrl: 'https://tobix.app/',
       settings: 'Settings',
       muteAudio: 'Mute sound',
       unmuteAudio: 'Unmute sound',
@@ -121,6 +135,11 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       reset: 'Reset',
       skip: 'Skip',
       cycleLabel: 'Cycle',
+      presets: 'Focus and short break in minutes',
+      idleOnly: 'Reset the timer to change durations.',
+      custom: 'Custom',
+      editMinutes: 'Edit minutes',
+      progress: 'Progress',
     },
     shortcuts: {
       title: 'Shortcuts',
@@ -133,14 +152,13 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       },
     },
     audio: {
-      title: 'Audio & Ambience',
       soundOn: 'Chime On',
       soundOff: 'Muted',
-      ambientLabel: 'Ambient',
-      modes: {
-        off: 'Off',
-        rain: 'Rain',
-        brown: 'Brown Noise',
+      presets: {
+        retroChime: 'Retro chime',
+        victory8Bit: '8-bit victory',
+        softBell: 'Soft bell',
+        doublePulse: 'Double pulse',
       },
     },
     tasks: {
@@ -151,6 +169,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       emptyState: 'No tasks yet. Add one above or run a free focus block.',
       clearDone: 'Clear done',
       activeBadge: 'ACTIVE',
+      selectHint: 'Pick a task to track your focus blocks.',
       pomodorosLabel: 'Pomodoros',
       setActiveAria: 'Set as active task',
       toggleDoneAria: 'Toggle task completion',
@@ -176,10 +195,12 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       automationSection: 'Cycle Automation',
       autoStartBreaks: 'Auto-start breaks',
       autoStartFocus: 'Auto-start focus blocks',
-      audioSection: 'Web Audio & Ambience',
+      audioSection: 'Completion sound',
       soundVolume: 'Volume',
-      ambientMode: 'Ambient sound',
-      testChime: 'Test chime',
+      chimePreset: 'Melody',
+      on: 'ON',
+      off: 'OFF',
+      testChime: 'Preview',
       save: 'Save',
       resetDefaults: 'Reset defaults',
       close: 'Close',
@@ -189,7 +210,30 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       running: '{time} · {mode} — FocusBit',
       paused: '[{time}] {mode} (Paused) — FocusBit',
     },
+    guide: {
+      title: 'How to use FocusBit',
+      intro: 'Pick one task and start a 25-minute focus block. Take a 5-minute break when the chime sounds. After four blocks, enjoy a longer break.',
+      questions: [
+        {
+          question: 'What do the numbers in 50/10 mean?',
+          answer: 'You get 50 minutes of focus and a 10-minute short break. The long break stays the same.',
+        },
+        {
+          question: 'How do I set my own time?',
+          answer: 'Before starting, choose a mode and click the clock. Enter the minutes and press Enter to save or Escape to cancel.',
+        },
+        {
+          question: 'How do I count blocks for a task?',
+          answer: 'Select its name in the queue. When a focus block ends, it counts toward the task shown under the clock.',
+        },
+        {
+          question: 'Where is my progress saved?',
+          answer: 'This browser stores your tasks, settings and daily totals locally. Clearing site data removes them.',
+        },
+      ],
+    },
     footer: {
+      links: 'Footer links',
       tagline: 'Local-First Pomodoro & Deep-Work Tracker · Zero Trackers',
       tobixApp: 'Tobix.app',
       privacy: 'Privacy',
@@ -201,6 +245,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       brand: 'FOCUSBIT',
       subtitle: 'Minimalistyczny Retro Pomodoro',
       hubLink: 'Tobix.app',
+      hubUrl: 'https://tobix.app/pl/',
       settings: 'Ustawienia',
       muteAudio: 'Wycisz dźwięk',
       unmuteAudio: 'Włącz dźwięk',
@@ -224,6 +269,11 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       reset: 'Reset',
       skip: 'Pomiń',
       cycleLabel: 'Cykl',
+      presets: 'Skupienie i krótka przerwa w minutach',
+      idleOnly: 'Aby zmienić czas, zresetuj timer.',
+      custom: 'Własny',
+      editMinutes: 'Zmień liczbę minut',
+      progress: 'Postęp',
     },
     shortcuts: {
       title: 'Skróty',
@@ -236,14 +286,13 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       },
     },
     audio: {
-      title: 'Audio i tło',
       soundOn: 'Dźwięk wł.',
       soundOff: 'Wyciszony',
-      ambientLabel: 'Tło audio',
-      modes: {
-        off: 'Wył.',
-        rain: 'Deszcz',
-        brown: 'Brązowy szum',
+      presets: {
+        retroChime: 'Dzwonek retro',
+        victory8Bit: 'Triumf 8-bit',
+        softBell: 'Delikatny dzwonek',
+        doublePulse: 'Podwójny puls',
       },
     },
     tasks: {
@@ -254,6 +303,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       emptyState: 'Brak zadań. Dodaj pierwsze powyżej lub uruchom blok skupienia.',
       clearDone: 'Usuń ukończone',
       activeBadge: 'AKTYWNE',
+      selectHint: 'Wybierz zadanie, by zliczać jego bloki.',
       pomodorosLabel: 'Pomodoro',
       setActiveAria: 'Ustaw jako aktywne zadanie',
       toggleDoneAria: 'Przełącz status ukończenia',
@@ -279,20 +329,45 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       automationSection: 'Automatyzacja cyklu',
       autoStartBreaks: 'Auto-start przerw',
       autoStartFocus: 'Auto-start bloków skupienia',
-      audioSection: 'Dźwięk Web Audio i tło',
+      audioSection: 'Dźwięk końca sesji',
       soundVolume: 'Głośność',
-      ambientMode: 'Dźwięk w tle',
-      testChime: 'Testuj dzwonek',
+      chimePreset: 'Melodia',
+      on: 'WŁ.',
+      off: 'WYŁ.',
+      testChime: 'Odsłuchaj',
       save: 'Zapisz',
       resetDefaults: 'Przywróć domyślne',
       close: 'Zamknij',
     },
     documentTitle: {
-      idle: 'FocusBit Timer — Retro Pomodoro & Deep-Work Tracker | Tobix.app',
+      idle: 'FocusBit Timer — Minimalistyczny timer Pomodoro online bez reklam | Tobix.app',
       running: '{time} · {mode} — FocusBit',
       paused: '[{time}] {mode} (Pauza) — FocusBit',
     },
+    guide: {
+      title: 'Jak korzystać z FocusBit?',
+      intro: 'Wybierz jedno zadanie i zacznij od 25 minut skupienia. Po sygnale odpocznij przez 5 minut. Po czterech blokach zrób sobie dłuższą przerwę.',
+      questions: [
+        {
+          question: 'Co oznacza 50/10?',
+          answer: 'To 50 minut skupienia i 10 minut krótkiej przerwy. Czas długiej przerwy pozostaje bez zmian.',
+        },
+        {
+          question: 'Jak ustawić własny czas?',
+          answer: 'Przed startem wybierz tryb i kliknij zegar. Wpisz liczbę minut. Enter zapisuje zmianę, a Esc ją anuluje.',
+        },
+        {
+          question: 'Jak zliczać bloki dla zadania?',
+          answer: 'Kliknij nazwę zadania w kolejce. Po zakończeniu bloku skupienia licznik wzrośnie przy zadaniu widocznym pod zegarem.',
+        },
+        {
+          question: 'Gdzie zapisują się moje postępy?',
+          answer: 'Zadania, ustawienia i dzienne statystyki są zapisane lokalnie w tej przeglądarce. Wyczyszczenie danych witryny je usunie.',
+        },
+      ],
+    },
     footer: {
+      links: 'Linki w stopce',
       tagline: 'Timer Pomodoro z lokalnym zapisem · Zero trackerów',
       tobixApp: 'Tobix.app',
       privacy: 'Prywatność',

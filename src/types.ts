@@ -2,7 +2,8 @@ export type Locale = 'en' | 'pl';
 
 export type TimerMode = 'focus' | 'shortBreak' | 'longBreak';
 
-export type AmbientMode = 'off' | 'rain' | 'brown';
+export const CHIME_PRESETS = ['retroChime', 'victory8Bit', 'softBell', 'doublePulse'] as const;
+export type ChimePreset = (typeof CHIME_PRESETS)[number];
 
 export type TimerStatus = 'idle' | 'running' | 'paused';
 
@@ -17,7 +18,7 @@ export interface FocusBitSettings {
   soundEnabled: boolean;
   /** Master volume percentage from 0 to 100. */
   soundVolume: number;
-  ambientMode: AmbientMode;
+  chimePreset: ChimePreset;
 }
 
 export interface TaskItem {

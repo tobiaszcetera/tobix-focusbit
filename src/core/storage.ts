@@ -1,5 +1,4 @@
 import type {
-  AmbientMode,
   ComputedStats,
   DailyStats,
   DayBar,
@@ -11,6 +10,7 @@ import type {
   TimerMode,
   TimerSnapshot,
 } from '../types';
+import { CHIME_PRESETS } from '../types';
 import { clampDuration, DURATION_LIMITS } from './timer';
 
 export const SETTINGS_STORAGE_KEY = 'focusbit_settings_v1';
@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS: FocusBitSettings = {
   autoStartFocus: false,
   soundEnabled: true,
   soundVolume: 70,
-  ambientMode: 'off',
+  chimePreset: 'retroChime',
 };
 
 const VALID_LOCALES: ReadonlySet<Locale> = new Set(['en', 'pl']);
@@ -70,7 +70,6 @@ export function getBrowserLanguages(): readonly string[] {
     ? [navigator.language]
     : [];
 }
-const VALID_AMBIENT_MODES: ReadonlySet<AmbientMode> = new Set(['off', 'rain', 'brown']);
 const VALID_TIMER_MODES: ReadonlySet<TimerMode> = new Set(['focus', 'shortBreak', 'longBreak']);
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 86_400_000;
@@ -240,9 +239,6 @@ export function sanitizeSettings(raw: unknown): FocusBitSettings {
   const locale = VALID_LOCALES.has(raw.locale as Locale)
     ? (raw.locale as Locale)
     : DEFAULT_SETTINGS.locale;
-  const ambientMode = VALID_AMBIENT_MODES.has(raw.ambientMode as AmbientMode)
-    ? (raw.ambientMode as AmbientMode)
-    : DEFAULT_SETTINGS.ambientMode;
 
   return {
     locale,
@@ -286,7 +282,8 @@ export function sanitizeSettings(raw: unknown): FocusBitSettings {
       100,
       DEFAULT_SETTINGS.soundVolume,
     ),
-    ambientMode,
+    chimePreset:
+      CHIME_PRESETS.find((preset) => preset === raw.chimePreset) ?? DEFAULT_SETTINGS.chimePreset,
   };
 }
 

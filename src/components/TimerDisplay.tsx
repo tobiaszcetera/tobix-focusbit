@@ -1,10 +1,14 @@
+import { useState } from 'react';
+import { clampDuration, MODE_DURATION_CONFIG } from '../core/timer';
 import type { FocusBitTranslations } from '../i18n';
-import type { TaskItem, TimerMode, TimerState } from '../types';
+import type { FocusBitSettings, TaskItem, TimerMode, TimerState } from '../types';
 
 interface TimerDisplayProps {
   timerState: TimerState;
   formattedTime: string;
-  longBreakInterval: number;
+  settings: FocusBitSettings;
+  onSaveSettings: (settings: FocusBitSettings) => void;
+  hasOpenTasks: boolean;
   activeTask: TaskItem | null;
   t: FocusBitTranslations;
   onSelectMode: (mode: TimerMode) => void;
@@ -57,10 +61,21 @@ const MODES: Array<{ mode: TimerMode; keyHint: string }> = [
 
 const SEGMENT_COUNT = 20;
 
+const TIME_PRESETS = [
+  { focusMinutes: 25, shortBreakMinutes: 5 },
+  { focusMinutes: 50, shortBreakMinutes: 10 },
+  { focusMinutes: 15, shortBreakMinutes: 3 },
+];
+
+const PRESET_CLASS =
+  'cursor-pointer border border-[#2A3548] py-2 text-[#9BA8BC] enabled:hover:border-[#8B98AD] disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-[#22D3EE]/60 aria-pressed:bg-[#22D3EE]/10 aria-pressed:text-[#22D3EE]';
+
 export function TimerDisplay({
   timerState,
   formattedTime,
-  longBreakInterval,
+  settings,
+  onSaveSettings,
+  hasOpenTasks,
   activeTask,
   t,
   onSelectMode,
@@ -68,6 +83,15 @@ export function TimerDisplay({
   onReset,
   onSkip,
 }: TimerDisplayProps) {
+  const [editing, setEditing] = useState(false);
+  const isIdle = timerState.status === 'idle';
+  const duration = MODE_DURATION_CONFIG[timerState.mode];
+  const editLabel = `${t.controls.editMinutes} (${duration.min}–${duration.max})`;
+  const selectedPreset = TIME_PRESETS.find(
+    (preset) =>
+      preset.focusMinutes === settings.focusMinutes &&
+      preset.shortBreakMinutes === settings.shortBreakMinutes,
+  );
   const theme = MODE_THEMES[timerState.mode];
   const progress =
     timerState.durationMs > 0
@@ -76,7 +100,7 @@ export function TimerDisplay({
   const filledSegments = Math.round(progress * SEGMENT_COUNT);
   const progressPercent = Math.round(progress * 100);
 
-  const cycleTotal = Math.max(1, longBreakInterval);
+  const cycleTotal = Math.max(1, settings.longBreakInterval);
   const isFullCycleBreak =
     timerState.mode === 'longBreak' &&
     timerState.completedFocusBlocks > 0 &&
@@ -109,7 +133,7 @@ export function TimerDisplay({
               onClick={() => onSelectMode(mode)}
               aria-pressed={isCurrent}
               data-testid={`mode-${mode}-btn`}
-              className={`flex min-w-0 cursor-pointer items-center justify-center gap-1.5 border-2 px-1.5 py-2 font-pixel text-[11px] leading-tight tracking-wide transition-colors sm:px-2 sm:py-2.5 ${
+              className={`flex min-w-0 cursor-pointer items-center justify-center gap-1.5 border-2 px-1.5 py-2 font-mono text-xs leading-tight tracking-wide transition-colors sm:px-2 sm:py-2.5 ${
                 isCurrent
                   ? MODE_THEMES[mode].tabActive
                   : 'border-[#2A3548] bg-[#0D1117] text-[#9BA8BC] hover:border-[#3B4B66] hover:text-[#E6EDF3]'
@@ -124,11 +148,40 @@ export function TimerDisplay({
         })}
       </div>
 
+      <div
+        role="group"
+        aria-label={t.controls.presets}
+        title={isIdle ? t.controls.presets : t.controls.idleOnly}
+        className="mt-3 grid grid-cols-4 gap-1.5 font-mono text-xs"
+      >
+        {TIME_PRESETS.map((preset) => (
+          <button
+            type="button"
+            key={preset.focusMinutes}
+            aria-pressed={preset === selectedPreset}
+            onClick={() => onSaveSettings({ ...settings, ...preset })}
+            disabled={!isIdle}
+            className={PRESET_CLASS}
+          >
+            {preset.focusMinutes}/{preset.shortBreakMinutes}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-pressed={!selectedPreset}
+          onClick={() => setEditing(true)}
+          disabled={!isIdle}
+          className={PRESET_CLASS}
+        >
+          {t.controls.custom}
+        </button>
+      </div>
+
       {/* Status Badge & Cycle Dots */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <div
           data-testid="timer-status-badge"
-          className={`inline-flex items-center gap-2 border px-2.5 py-1 font-pixel text-[10px] tracking-wider uppercase ${
+          className={`inline-flex items-center gap-2 border px-2.5 py-1 font-mono text-xs tracking-wider uppercase ${
             timerState.status === 'running'
               ? `${theme.accentBorder} bg-[#0D1117] ${theme.accentText}`
               : timerState.status === 'paused'
@@ -182,7 +235,7 @@ export function TimerDisplay({
         <span className={`absolute bottom-2 left-2 h-2 w-2 ${theme.accentBg} opacity-70`} aria-hidden="true" />
         <span className={`absolute bottom-2 right-2 h-2 w-2 ${theme.accentBg} opacity-70`} aria-hidden="true" />
 
-        <p className={`font-pixel text-[11px] tracking-widest uppercase ${theme.accentText}`}>
+        <p className={`font-mono text-xs tracking-widest uppercase ${theme.accentText}`}>
           {t.modes[timerState.mode]}
         </p>
 
@@ -190,15 +243,54 @@ export function TimerDisplay({
           role="timer"
           aria-live="off"
           data-testid="timer-countdown"
-          className="timer-digits mt-2 text-6xl font-bold leading-none text-[#E6EDF3] sm:text-7xl lg:text-8xl"
+          className="timer-digits mt-2 text-[clamp(2.5rem,15vw,3.75rem)] font-bold leading-none text-[#E6EDF3] sm:text-7xl lg:text-8xl"
         >
-          {formattedTime}
+          {isIdle && editing ? (
+            <input
+              type="number"
+              inputMode="numeric"
+              enterKeyHint="done"
+              autoFocus
+              aria-label={editLabel}
+              data-testid="timer-minutes-input"
+              min={duration.min}
+              max={duration.max}
+              defaultValue={settings[duration.key]}
+              onFocus={(event) => event.currentTarget.select()}
+              onBlur={(event) => {
+                const value = event.currentTarget.valueAsNumber;
+                setEditing(false);
+                if (Number.isFinite(value)) {
+                  const minutes = clampDuration(value, duration.min, duration.max, duration.fallback);
+                  onSaveSettings({ ...settings, [duration.key]: minutes });
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' || event.key === 'Enter') {
+                  event.preventDefault();
+                  if (event.key === 'Escape') event.currentTarget.value = '';
+                  event.currentTarget.blur();
+                }
+              }}
+              className="w-[4ch] bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+            />
+          ) : isIdle ? (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label={`${formattedTime} · ${editLabel}`}
+              title={editLabel}
+              className="cursor-text hover:text-white"
+            >
+              {formattedTime}
+            </button>
+          ) : formattedTime}
         </div>
 
         {/* Segmented Pixel Progress Bar */}
         <div
           role="progressbar"
-          aria-label={`${t.modes[timerState.mode]} progress`}
+          aria-label={`${t.controls.progress} · ${t.modes[timerState.mode]}`}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progressPercent}
@@ -227,7 +319,7 @@ export function TimerDisplay({
           className="mt-3.5 flex items-center justify-between gap-2 border-2 border-[#22D3EE]/50 bg-[#0D1117] px-3 py-2"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-1.5 py-0.5 font-pixel text-[11px] tracking-wider text-[#22D3EE]">
+            <span className="shrink-0 border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-1.5 py-0.5 font-mono text-xs tracking-wider text-[#22D3EE]">
               {t.tasks.activeBadge}
             </span>
             <span
@@ -244,13 +336,17 @@ export function TimerDisplay({
         </div>
       )}
 
+      {!activeTask && hasOpenTasks && (
+        <p className="mt-3 truncate text-center text-xs text-[#9BA8BC]">{t.tasks.selectHint}</p>
+      )}
+
       {/* Primary Action Controls */}
       <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-[1.5fr_1fr_1fr]">
         <button
           type="button"
           onClick={onStartOrPause}
           data-testid="timer-start-btn"
-          className={`pixel-btn inline-flex cursor-pointer items-center justify-center gap-2 px-4 py-3 font-pixel text-xs font-bold tracking-wider uppercase sm:text-sm ${theme.primaryBtn}`}
+          className={`pixel-btn inline-flex cursor-pointer items-center justify-center gap-2 px-4 py-3 font-pixel text-sm font-bold tracking-wider uppercase ${theme.primaryBtn}`}
         >
           {timerState.status === 'running' ? (
             <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="h-4 w-4 shrink-0" aria-hidden="true">
@@ -269,7 +365,7 @@ export function TimerDisplay({
           type="button"
           onClick={onReset}
           data-testid="timer-reset-btn"
-          className="pixel-btn inline-flex cursor-pointer items-center justify-center gap-1.5 border-[#2A3548] bg-[#1A2230] px-3 py-3 font-pixel text-xs text-[#E6EDF3] hover:border-[#3B4B66] hover:text-[#22D3EE]"
+          className="pixel-btn inline-flex cursor-pointer items-center justify-center gap-1.5 border-[#2A3548] bg-[#1A2230] px-3 py-3 font-mono text-xs text-[#E6EDF3] hover:border-[#3B4B66] hover:text-[#22D3EE]"
         >
           <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
             <path
@@ -284,7 +380,7 @@ export function TimerDisplay({
           type="button"
           onClick={onSkip}
           data-testid="timer-skip-btn"
-          className="pixel-btn inline-flex cursor-pointer items-center justify-center gap-1.5 border-[#2A3548] bg-[#1A2230] px-3 py-3 font-pixel text-xs text-[#E6EDF3] hover:border-[#3B4B66] hover:text-[#FBBF24]"
+          className="pixel-btn inline-flex cursor-pointer items-center justify-center gap-1.5 border-[#2A3548] bg-[#1A2230] px-3 py-3 font-mono text-xs text-[#E6EDF3] hover:border-[#3B4B66] hover:text-[#FBBF24]"
         >
           <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
             <path d="M2 3h2v1h2v1h2v1h2v4H8v1H6v1H4v1H2V3zm9 0h3v10h-3V3z" fill="currentColor" />

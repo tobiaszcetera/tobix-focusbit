@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { DEFAULT_SETTINGS } from '../core/storage';
 import { clampDuration, DURATION_LIMITS } from '../core/timer';
 import type { FocusBitTranslations } from '../i18n';
-import type { AmbientMode, FocusBitSettings } from '../types';
+import { CHIME_PRESETS, type ChimePreset, type FocusBitSettings } from '../types';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -10,7 +10,7 @@ interface SettingsModalProps {
   t: FocusBitTranslations;
   onClose: () => void;
   onSave: (nextSettings: FocusBitSettings) => void;
-  onTestChime: (volume: number) => void;
+  onTestChime: (preset: ChimePreset, volume: number) => void;
 }
 
 interface DurationStrings {
@@ -19,8 +19,6 @@ interface DurationStrings {
   longBreakMinutes: string;
   longBreakInterval: string;
 }
-
-const AMBIENT_OPTIONS: AmbientMode[] = ['off', 'rain', 'brown'];
 
 function toDurationStrings(settings: FocusBitSettings): DurationStrings {
   return {
@@ -211,10 +209,10 @@ export function SettingsModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-5">
+        <form onSubmit={handleSubmit} className="mt-3 space-y-3 sm:mt-4 sm:space-y-5">
           {/* Durations Section */}
           <fieldset className="space-y-3">
-            <legend className="font-pixel text-[11px] tracking-wider text-[#E6EDF3] uppercase">
+            <legend className="pr-2 font-mono text-xs tracking-wider text-[#E6EDF3] uppercase">
               {t.settings.durationsSection}
             </legend>
             <div className="grid grid-cols-2 gap-3">
@@ -344,8 +342,8 @@ export function SettingsModal({
           </fieldset>
 
           {/* Automation Section */}
-          <fieldset className="space-y-2.5 border-t-2 border-[#2A3548] pt-4">
-            <legend className="font-pixel text-[11px] tracking-wider text-[#E6EDF3] uppercase">
+          <fieldset className="space-y-2.5 border-t-2 border-[#2A3548] pt-2 sm:pt-4">
+            <legend className="pr-2 font-mono text-xs tracking-wider text-[#E6EDF3] uppercase">
               {t.settings.automationSection}
             </legend>
 
@@ -366,13 +364,13 @@ export function SettingsModal({
               >
                 <span>{t.settings.autoStartBreaks}</span>
                 <span
-                  className={`shrink-0 border px-1.5 py-0.5 font-pixel text-[10px] ${
+                  className={`shrink-0 border px-1.5 py-0.5 font-mono text-xs ${
                     draft.autoStartBreaks
                       ? 'border-[#34D399] bg-[#34D399] text-[#0D1117]'
                       : 'border-[#3B4B66] bg-[#141923] text-[#8B98AD]'
                   }`}
                 >
-                  {draft.autoStartBreaks ? 'ON' : 'OFF'}
+                  {draft.autoStartBreaks ? t.settings.on : t.settings.off}
                 </span>
               </button>
 
@@ -392,21 +390,21 @@ export function SettingsModal({
               >
                 <span>{t.settings.autoStartFocus}</span>
                 <span
-                  className={`shrink-0 border px-1.5 py-0.5 font-pixel text-[10px] ${
+                  className={`shrink-0 border px-1.5 py-0.5 font-mono text-xs ${
                     draft.autoStartFocus
                       ? 'border-[#22D3EE] bg-[#22D3EE] text-[#0D1117]'
                       : 'border-[#3B4B66] bg-[#141923] text-[#8B98AD]'
                   }`}
                 >
-                  {draft.autoStartFocus ? 'ON' : 'OFF'}
+                  {draft.autoStartFocus ? t.settings.on : t.settings.off}
                 </span>
               </button>
             </div>
           </fieldset>
 
-          {/* Audio & Ambience Section */}
-          <fieldset className="space-y-3 border-t-2 border-[#2A3548] pt-4">
-            <legend className="font-pixel text-[11px] tracking-wider text-[#E6EDF3] uppercase">
+          {/* Audio Section */}
+          <fieldset className="space-y-3 border-t-2 border-[#2A3548] pt-2 sm:pt-4">
+            <legend className="pr-2 font-mono text-xs tracking-wider text-[#E6EDF3] uppercase">
               {t.settings.audioSection}
             </legend>
 
@@ -434,39 +432,28 @@ export function SettingsModal({
               />
             </div>
 
-            <div>
-              <span className="mb-1.5 block font-mono text-xs text-[#9BA8BC]">
-                {t.settings.ambientMode}
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                {AMBIENT_OPTIONS.map((mode) => {
-                  const selected = draft.ambientMode === mode;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setDraft((prev) => ({ ...prev, ambientMode: mode }))}
-                      aria-pressed={selected}
-                      data-testid={`settings-ambient-${mode}-btn`}
-                      className={`cursor-pointer border-2 px-2 py-2 font-pixel text-[10px] transition-colors sm:text-xs ${
-                        selected
-                          ? 'border-[#34D399] bg-[#34D399]/15 text-[#34D399]'
-                          : 'border-[#2A3548] bg-[#0D1117] text-[#9BA8BC] hover:border-[#3B4B66] hover:text-[#E6EDF3]'
-                      }`}
-                    >
-                      {t.audio.modes[mode]}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="min-w-0 flex-1 basis-44 font-mono text-xs text-[#9BA8BC]">
+                {t.settings.chimePreset}
+                <select
+                  value={draft.chimePreset}
+                  onChange={(event) => {
+                    const chimePreset = event.currentTarget.value as ChimePreset;
+                    setDraft((prev) => ({ ...prev, chimePreset }));
+                  }}
+                  data-testid="settings-chime-preset"
+                  className="mt-1.5 block h-10 w-full cursor-pointer border-2 border-[#2A3548] bg-[#0D1117] px-2 text-sm text-[#E6EDF3]"
+                >
+                  {CHIME_PRESETS.map((preset) => (
+                    <option key={preset} value={preset}>{t.audio.presets[preset]}</option>
+                  ))}
+                </select>
+              </label>
               <button
                 type="button"
-                onClick={() => onTestChime(draft.soundVolume)}
+                onClick={() => onTestChime(draft.chimePreset, draft.soundVolume)}
                 data-testid="settings-test-chime-btn"
-                className="pixel-btn inline-flex cursor-pointer items-center gap-2 border-[#2A3548] bg-[#1A2230] px-3 py-2 font-pixel text-[11px] text-[#FBBF24] hover:border-[#FBBF24]"
+                className="pixel-btn inline-flex h-10 cursor-pointer items-center gap-2 border-[#2A3548] bg-[#1A2230] px-3 py-2 font-mono text-xs text-[#FBBF24] hover:border-[#FBBF24]"
               >
                 <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="h-3.5 w-3.5" aria-hidden="true">
                   <path d="M2 6h3l3-3v10l-3-3H2V6z" fill="currentColor" />
@@ -479,12 +466,12 @@ export function SettingsModal({
           </fieldset>
 
           {/* Footer Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#2A3548] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#2A3548] pt-2 sm:pt-4">
             <button
               type="button"
               onClick={handleResetDefaults}
               data-testid="settings-reset-defaults-btn"
-              className="cursor-pointer border-2 border-[#2A3548] bg-[#0D1117] px-3 py-2 font-mono text-xs text-[#9BA8BC] transition-colors hover:border-[#FBBF24] hover:text-[#FBBF24]"
+              className="cursor-pointer border-2 border-[#2A3548] bg-[#0D1117] px-2 py-2 font-mono text-xs text-[#9BA8BC] transition-colors hover:border-[#FBBF24] sm:px-3 hover:text-[#FBBF24]"
             >
               {t.settings.resetDefaults}
             </button>
@@ -493,14 +480,14 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="cursor-pointer border-2 border-[#2A3548] bg-[#1A2230] px-3.5 py-2 font-pixel text-xs text-[#E6EDF3] transition-colors hover:border-[#3B4B66]"
+                className="cursor-pointer border-2 border-[#2A3548] bg-[#1A2230] px-2.5 py-2 font-mono text-xs text-[#E6EDF3] transition-colors hover:border-[#3B4B66] sm:px-3.5"
               >
                 {t.settings.close}
               </button>
               <button
                 type="submit"
                 data-testid="settings-save-btn"
-                className="pixel-btn cursor-pointer border-[#22D3EE] bg-[#22D3EE] px-4 py-2 font-pixel text-xs font-bold text-[#0D1117] hover:bg-[#67E8F9]"
+                className="pixel-btn cursor-pointer border-[#22D3EE] bg-[#22D3EE] px-3 py-2 font-pixel text-sm font-bold text-[#0D1117] hover:bg-[#67E8F9] sm:px-4"
               >
                 {t.settings.save}
               </button>

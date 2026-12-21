@@ -66,7 +66,7 @@ export function TaskPanel({
             <rect x="2" y="11" width="3" height="3" fill="#FBBF24" />
             <rect x="7" y="12" width="5" height="1.5" fill="#8B98AD" />
           </svg>
-          <h2 id="tasks-heading" className="font-pixel text-xs tracking-wider text-[#E6EDF3] uppercase sm:text-sm">
+          <h2 id="tasks-heading" className="font-pixel text-sm tracking-wider text-[#E6EDF3] uppercase">
             {t.tasks.title}
           </h2>
           <span
@@ -115,7 +115,7 @@ export function TaskPanel({
           type="submit"
           disabled={draftTitle.trim().length === 0}
           data-testid="task-add-btn"
-          className="pixel-btn shrink-0 cursor-pointer border-[#22D3EE] bg-[#22D3EE] px-3.5 py-2 font-pixel text-xs font-bold text-[#0D1117] hover:bg-[#67E8F9]"
+          className="pixel-btn shrink-0 cursor-pointer border-[#22D3EE] bg-[#22D3EE] px-3.5 py-2 font-pixel text-sm font-bold text-[#0D1117] hover:bg-[#67E8F9]"
         >
           + {t.tasks.add}
         </button>
@@ -193,7 +193,7 @@ export function TaskPanel({
                     </span>
 
                     {isActive && (
-                      <span className="shrink-0 border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-1.5 py-0.5 font-pixel text-[11px] tracking-wider text-[#22D3EE]">
+                      <span className="shrink-0 border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-1.5 py-0.5 font-mono text-xs tracking-wider text-[#22D3EE]">
                         {t.tasks.activeBadge}
                       </span>
                     )}
