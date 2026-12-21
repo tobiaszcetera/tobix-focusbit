@@ -7,6 +7,7 @@ interface TimerDisplayProps {
   timerState: TimerState;
   formattedTime: string;
   settings: FocusBitSettings;
+  onOpenSettings: () => void;
   onSaveSettings: (settings: FocusBitSettings) => void;
   hasOpenTasks: boolean;
   activeTask: TaskItem | null;
@@ -74,6 +75,7 @@ export function TimerDisplay({
   timerState,
   formattedTime,
   settings,
+  onOpenSettings,
   onSaveSettings,
   hasOpenTasks,
   activeTask,
@@ -169,7 +171,8 @@ export function TimerDisplay({
         <button
           type="button"
           aria-pressed={!selectedPreset}
-          onClick={() => setEditing(true)}
+          aria-haspopup="dialog"
+          onClick={onOpenSettings}
           disabled={!isIdle}
           className={PRESET_CLASS}
         >
@@ -243,7 +246,7 @@ export function TimerDisplay({
           role="timer"
           aria-live="off"
           data-testid="timer-countdown"
-          className="timer-digits mt-2 text-[clamp(2.5rem,15vw,3.75rem)] font-bold leading-none text-[#E6EDF3] sm:text-7xl lg:text-8xl"
+          className="timer-digits mt-2 flex h-[1em] items-center justify-center text-[clamp(2.5rem,15vw,3.75rem)] font-bold leading-none text-[#E6EDF3] sm:text-7xl lg:text-8xl"
         >
           {isIdle && editing ? (
             <input
@@ -272,7 +275,7 @@ export function TimerDisplay({
                   event.currentTarget.blur();
                 }
               }}
-              className="w-[4ch] bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+              className="h-full w-[4ch] bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
             />
           ) : isIdle ? (
             <button
@@ -280,7 +283,7 @@ export function TimerDisplay({
               onClick={() => setEditing(true)}
               aria-label={`${formattedTime} · ${editLabel}`}
               title={editLabel}
-              className="cursor-text hover:text-white"
+              className="h-full cursor-text hover:text-white"
             >
               {formattedTime}
             </button>

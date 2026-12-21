@@ -97,6 +97,7 @@ export default function App() {
   const [timerState, setTimerState] = useState<TimerState>(initialSession.timerState);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const keyboardFocus = useRef(false);
 
   const t = TRANSLATIONS[settings.locale];
 
@@ -313,6 +314,10 @@ export default function App() {
     }));
   }, [unlockAudio]);
 
+  const handleOpenSettings = useCallback(() => {
+    setSettingsOpen(true);
+  }, []);
+
   const handleCloseSettings = useCallback(() => {
     setSettingsOpen(false);
   }, []);
@@ -364,7 +369,12 @@ export default function App() {
       }
 
       if (event.code === 'Space' || event.key === ' ') {
-        if (event.target instanceof HTMLElement && event.target.closest('button, summary')) return;
+        const target = event.target;
+        if (target instanceof Element && (
+          target.closest('summary') || (keyboardFocus.current && target.closest('button, a'))
+        )) {
+          return;
+        }
         event.preventDefault();
         if (event.repeat) {
           return;
@@ -452,7 +462,16 @@ export default function App() {
   ];
 
   return (
-    <div className="bg-pixel-grid flex min-h-dvh flex-col bg-[#0D1117] text-[#E6EDF3]">
+    <div
+      className="bg-pixel-grid flex min-h-dvh flex-col bg-[#0D1117] text-[#E6EDF3]"
+      onFocusCapture={(event) => {
+        // Space itself can make a mouse-focused button match :focus-visible on keydown.
+        keyboardFocus.current = event.target.matches(':focus-visible');
+      }}
+      onPointerDownCapture={() => {
+        keyboardFocus.current = false;
+      }}
+    >
       {/* Sticky Arcade Header */}
       <header className="sticky top-0 z-40 border-b-2 border-[#2A3548] bg-[#0D1117]/95 backdrop-blur-xs">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-2.5 sm:gap-4 sm:px-6 lg:px-8">
@@ -551,7 +570,7 @@ export default function App() {
             {/* Settings Button */}
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
+              onClick={handleOpenSettings}
               aria-label={t.header.settings}
               title={t.header.settings}
               data-testid="settings-btn"
@@ -594,6 +613,7 @@ export default function App() {
               timerState={timerState}
               formattedTime={formattedTime}
               settings={settings}
+              onOpenSettings={handleOpenSettings}
               onSaveSettings={handleSaveSettings}
               hasOpenTasks={data.tasks.some((task) => !task.done)}
               activeTask={activeTask}
