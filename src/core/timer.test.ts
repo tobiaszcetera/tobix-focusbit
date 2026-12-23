@@ -62,6 +62,28 @@ function createMemoryStorage(initial: Record<string, string> = {}): {
 }
 
 describe('timer core logic', () => {
+  for (const [mode, key, max] of [
+    ['focus', 'focusMinutes', 120],
+    ['shortBreak', 'shortBreakMinutes', 60],
+    ['longBreak', 'longBreakMinutes', 90],
+  ] as const) {
+    it(`validates custom ${mode} minutes in settings and countdowns`, () => {
+      for (const [input, expected] of [
+        [-1, 1],
+        [0, 1],
+        [1, 1],
+        [max, max],
+        [max + 1, max],
+        [NaN, DEFAULT_SETTINGS[key]],
+      ]) {
+        const settings = { ...DEFAULT_SETTINGS, [key]: input };
+        const label = `${key} = ${input}`;
+        assert.equal(sanitizeSettings(settings)[key], expected, label);
+        assert.equal(getModeDurationMs(mode, settings), expected * 60_000, label);
+      }
+    });
+  }
+
   it('computes drift-free countdown across background tab sleep', () => {
     const settings: FocusBitSettings = { ...DEFAULT_SETTINGS, focusMinutes: 25 };
     const t0 = 1_700_000_000_000;
@@ -260,6 +282,54 @@ describe('timer core logic', () => {
 });
 
 describe('storage and sanitization', () => {
+  it('uses defaults for valid JSON with a non-object root in either store', () => {
+    for (const raw of ['null', '[]', 'false', '42', '"text"']) {
+      const { storage } = createMemoryStorage({
+        [SETTINGS_STORAGE_KEY]: raw,
+        [DATA_STORAGE_KEY]: raw,
+      });
+      assert.deepEqual(loadSettings(storage), DEFAULT_SETTINGS, raw);
+      assert.deepEqual(loadData(storage), { tasks: [], activeTaskId: null, dailyStats: {} }, raw);
+    }
+  });
+
+  it('defaults mistyped settings without losing valid preferences', () => {
+    const { storage } = createMemoryStorage({
+      [SETTINGS_STORAGE_KEY]: JSON.stringify({
+        locale: 'pl',
+        focusMinutes: '45',
+        shortBreakMinutes: true,
+        longBreakMinutes: null,
+        longBreakInterval: [3],
+        autoStartFocus: 'false',
+        soundEnabled: 0,
+        soundVolume: {},
+        chimePreset: [],
+      }),
+    });
+    assert.deepEqual(loadSettings(storage), { ...DEFAULT_SETTINGS, locale: 'pl' });
+  });
+
+  it('discards mistyped task and session fields while retaining valid daily stats', () => {
+    const dailyStats = {
+      '2026-12-17': { date: '2026-12-17', completedBlocks: 2, focusMinutes: 50 },
+    };
+    const { storage } = createMemoryStorage({
+      [DATA_STORAGE_KEY]: JSON.stringify({
+        tasks: { id: 't1', title: 'Read' },
+        activeTaskId: 1,
+        streak: '2',
+        timerSnapshot: [],
+        dailyStats,
+      }),
+    });
+    assert.deepEqual(loadData(storage, new Date(2026, 11, 17)), {
+      tasks: [],
+      activeTaskId: null,
+      dailyStats,
+    });
+  });
+
   it('ignores legacy ambientMode without resetting other v1 settings', () => {
     const legacy = {
       locale: 'pl', focusMinutes: 48, shortBreakMinutes: 8, longBreakMinutes: 22,
