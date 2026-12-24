@@ -1,4 +1,4 @@
-import type { ChimePreset, Locale, TimerMode, TimerStatus } from './types';
+import type { AlarmRepeatMode, ChimePreset, Locale, TimerMode, TimerStatus } from './types';
 
 export interface FocusBitTranslations {
   header: {
@@ -38,6 +38,10 @@ export interface FocusBitTranslations {
     };
   };
   audio: {
+    repeat: string;
+    modes: Record<AlarmRepeatMode, string>;
+    done: string;
+    stop: string;
     soundOn: string;
     soundOff: string;
     presets: Record<ChimePreset, string>;
@@ -152,6 +156,10 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       },
     },
     audio: {
+      repeat: 'Alarm repeat',
+      modes: { once: '1×', repeat3: '3×', continuous: 'Until stopped' },
+      done: 'Session done!',
+      stop: 'Stop alarm',
       soundOn: 'Chime On',
       soundOff: 'Muted',
       presets: {
@@ -286,6 +294,10 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       },
     },
     audio: {
+      repeat: 'Powtarzanie alarmu',
+      modes: { once: '1×', repeat3: '3×', continuous: 'Do zatrzymania' },
+      done: 'Koniec sesji!',
+      stop: 'Zatrzymaj alarm',
       soundOn: 'Dźwięk wł.',
       soundOff: 'Wyciszony',
       presets: {

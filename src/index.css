@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Daily activity bars use integer percentages without inline styles. */
+@source inline("h-[{12..100}%]");
+
 @theme {
   --font-pixel: "Pixelify Sans", ui-monospace, monospace;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;

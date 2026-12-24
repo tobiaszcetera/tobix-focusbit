@@ -130,8 +130,7 @@ export function StatsPanel({ stats, t }: StatsPanelProps) {
                 <div className="flex h-20 w-full items-end justify-center border-b-2 border-[#2A3548] bg-[#141923]/60 px-1 pt-1">
                   {hasActivity ? (
                     <div
-                      style={{ height: `${heightPct}%` }}
-                      className={`w-full max-w-[26px] border-t-2 transition-all duration-300 ${
+                      className={`h-[${heightPct}%] w-full max-w-[26px] border-t-2 transition-all duration-300 ${
                         day.isToday
                           ? 'border-[#A5F3FC] bg-[#22D3EE] shadow-[0_0_10px_rgba(34,211,238,0.3)]'
                           : 'border-[#A7F3D0] bg-[#34D399]/85'

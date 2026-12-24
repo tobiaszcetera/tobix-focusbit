@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { TRANSLATIONS } from '../i18n';
 import { CHIME_PRESETS, type FocusBitData, type FocusBitSettings } from '../types';
+import { startAlarm } from './alarm';
 import { FocusAudioEngine } from './audio';
 import {
   addTask,
@@ -339,7 +340,7 @@ describe('storage and sanitization', () => {
     for (const ambientMode of ['rain', 'brown', 'off', null]) {
       const raw = { ...legacy, ambientMode };
       const { storage, store } = createMemoryStorage({ [SETTINGS_STORAGE_KEY]: JSON.stringify(raw) });
-      const expected = { ...legacy, chimePreset: 'retroChime' };
+      const expected = { ...legacy, chimePreset: 'retroChime', alarmRepeatMode: 'repeat3' };
       assert.deepEqual(sanitizeSettings(raw), expected);
       assert.deepEqual(loadSettings(storage), expected);
       saveSettings(loadSettings(storage), storage);
@@ -396,6 +397,7 @@ describe('storage and sanitization', () => {
       autoStartFocus: true,
       soundEnabled: false,
       soundVolume: 100,
+      alarmRepeatMode: 'repeat3',
       chimePreset: 'retroChime',
     });
 
@@ -922,4 +924,67 @@ describe('FocusAudioEngine', () => {
       else scope.AudioContext = previous;
     }
   });
+});
+
+describe('completion alarm', () => {
+  it('loads legacy settings safely and preserves valid repeat modes', () => {
+    const { storage } = createMemoryStorage();
+    for (const alarmRepeatMode of [undefined, 'invalid', null, ['once']]) {
+      storage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ alarmRepeatMode }));
+      assert.equal(loadSettings(storage).alarmRepeatMode, 'repeat3');
+    }
+    for (const alarmRepeatMode of ['once', 'repeat3', 'continuous'] as const) {
+      saveSettings({ ...DEFAULT_SETTINGS, alarmRepeatMode }, storage);
+      assert.equal(loadSettings(storage).alarmRepeatMode, alarmRepeatMode);
+    }
+  });
+
+  for (const mode of ['once', 'repeat3', 'continuous'] as const) {
+    it(`schedules ${mode} and enforces the continuous cutoff`, (t) => {
+      t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 0 });
+      const calls: number[] = [];
+      const stopped = t.mock.fn();
+      const page = { title: 'FocusBit' };
+      const alarm = startAlarm(mode, () => calls.push(Date.now()), stopped, page, () => {});
+      alarm.updateTitle('Break', 'Done');
+      const expected = mode === 'continuous'
+        ? Array.from({ length: 24 }, (_, i) => i * 2500)
+        : mode === 'repeat3' ? [0, 2200, 4400] : [0];
+      for (let ms = 100; ms < 60000; ms += 100) t.mock.timers.tick(100);
+      assert.equal(stopped.mock.callCount(), 0);
+      t.mock.timers.tick(100);
+      assert.equal(stopped.mock.callCount(), mode === 'continuous' ? 1 : 0);
+      if (mode !== 'continuous') alarm.stopAlarm();
+      assert.equal(page.title, 'Break');
+      assert.deepEqual(calls, expected);
+    });
+  }
+
+  for (const muted of [true, false]) {
+    it(`restores the latest title and cancels pending callbacks on dismissal (muted=${muted})`, (t) => {
+      t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'] });
+      const page = { title: 'FocusBit' };
+      const play = t.mock.fn();
+      const dismissed = t.mock.fn();
+      const alarm = startAlarm('continuous', muted ? null : play, () => {}, page, dismissed);
+      alarm.updateTitle('Break', 'Done');
+      assert.equal(page.title, 'Done');
+      t.mock.timers.tick(1000);
+      assert.equal(page.title, 'Break');
+      alarm.updateTitle('Przerwa', 'Koniec');
+      t.mock.timers.tick(1000);
+      assert.equal(page.title, 'Koniec');
+      if (muted) {
+        for (let second = 0; second < 60; second++) t.mock.timers.tick(1000);
+        assert.equal(dismissed.mock.callCount(), 0);
+        assert.equal(page.title, 'Koniec');
+      }
+      alarm.stopAlarm();
+      assert.equal(page.title, 'Przerwa');
+      t.mock.timers.tick(61000);
+      assert.equal(page.title, 'Przerwa');
+      assert.equal(play.mock.callCount(), muted ? 0 : 1);
+      assert.equal(dismissed.mock.callCount(), 1);
+    });
+  }
 });

@@ -2,6 +2,9 @@ export type Locale = 'en' | 'pl';
 
 export type TimerMode = 'focus' | 'shortBreak' | 'longBreak';
 
+export const ALARM_REPEAT_MODES = ['once', 'repeat3', 'continuous'] as const;
+export type AlarmRepeatMode = (typeof ALARM_REPEAT_MODES)[number];
+
 export const CHIME_PRESETS = ['retroChime', 'victory8Bit', 'softBell', 'doublePulse'] as const;
 export type ChimePreset = (typeof CHIME_PRESETS)[number];
 
@@ -18,6 +21,7 @@ export interface FocusBitSettings {
   soundEnabled: boolean;
   /** Master volume percentage from 0 to 100. */
   soundVolume: number;
+  alarmRepeatMode: AlarmRepeatMode;
   chimePreset: ChimePreset;
 }
 
