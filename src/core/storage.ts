@@ -10,7 +10,7 @@ import type {
   TimerMode,
   TimerSnapshot,
 } from '../types';
-import { CHIME_PRESETS } from '../types';
+import { ALARM_REPEAT_MODES, CHIME_PRESETS } from '../types';
 import { clampDuration, DURATION_LIMITS } from './timer';
 
 export const SETTINGS_STORAGE_KEY = 'focusbit_settings_v1';
@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: FocusBitSettings = {
   autoStartFocus: false,
   soundEnabled: true,
   soundVolume: 70,
+  alarmRepeatMode: 'repeat3',
   chimePreset: 'retroChime',
 };
 
@@ -282,6 +283,8 @@ export function sanitizeSettings(raw: unknown): FocusBitSettings {
       100,
       DEFAULT_SETTINGS.soundVolume,
     ),
+    alarmRepeatMode:
+      ALARM_REPEAT_MODES.find((mode) => mode === raw.alarmRepeatMode) ?? DEFAULT_SETTINGS.alarmRepeatMode,
     chimePreset:
       CHIME_PRESETS.find((preset) => preset === raw.chimePreset) ?? DEFAULT_SETTINGS.chimePreset,
   };

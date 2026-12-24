@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { DEFAULT_SETTINGS } from '../core/storage';
 import { clampDuration, DURATION_LIMITS } from '../core/timer';
 import type { FocusBitTranslations } from '../i18n';
-import { CHIME_PRESETS, type ChimePreset, type FocusBitSettings } from '../types';
+import { ALARM_REPEAT_MODES, CHIME_PRESETS, type ChimePreset, type FocusBitSettings } from '../types';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -463,6 +463,22 @@ export function SettingsModal({
                 <span>{t.settings.testChime}</span>
               </button>
             </div>
+            <label className="block font-mono text-xs text-[#9BA8BC]">
+              {t.audio.repeat}
+              <select
+                value={draft.alarmRepeatMode}
+                onChange={(event) => {
+                  const alarmRepeatMode = event.currentTarget.value as FocusBitSettings['alarmRepeatMode'];
+                  setDraft((prev) => ({ ...prev, alarmRepeatMode }));
+                }}
+                data-testid="settings-alarm-repeat"
+                className="mt-1.5 block h-10 w-full cursor-pointer border-2 border-[#2A3548] bg-[#0D1117] px-2 text-sm text-[#E6EDF3]"
+              >
+                {ALARM_REPEAT_MODES.map((mode) => (
+                  <option key={mode} value={mode}>{t.audio.modes[mode]}</option>
+                ))}
+              </select>
+            </label>
           </fieldset>
 
           {/* Footer Actions */}

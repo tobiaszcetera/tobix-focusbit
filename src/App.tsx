@@ -4,6 +4,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { StatsPanel } from './components/StatsPanel';
 import { TaskPanel } from './components/TaskPanel';
 import { TimerDisplay } from './components/TimerDisplay';
+import { startAlarm } from './core/alarm';
 import { FocusAudioEngine } from './core/audio';
 import {
   addTask,
@@ -177,17 +178,27 @@ export default function App() {
     }
   }, [settings.locale]);
 
+  const alarmRef = useRef<ReturnType<typeof startAlarm> | null>(null);
+  const [alarmActive, setAlarmActive] = useState(false);
+  const stopAlarm = useCallback(() => alarmRef.current?.stopAlarm(), []);
+
   // Sync dynamic document.title
   useEffect(() => {
-    document.title = formatDocumentTitle(timerState, t);
-  }, [timerState, t]);
+    const current = formatDocumentTitle(timerState, t);
+    if (alarmRef.current) {
+      alarmRef.current.updateTitle(current, `🔔 ${t.audio.done} — FocusBit`);
+    } else {
+      document.title = current;
+    }
+  }, [timerState, t, alarmActive]);
 
   // Dispose audio engine cleanly on unmount
   useEffect(() => {
     return () => {
+      stopAlarm();
       audioRef.current?.dispose();
     };
-  }, []);
+  }, [stopAlarm]);
 
   // Drift-free 250ms countdown ticker + visibility wake sync
   const processTick = useCallback(() => {
@@ -226,8 +237,20 @@ export default function App() {
         timerSnapshot: createTimerSnapshot(nextState),
       }));
     }
-    audioRef.current?.playChime(completedMode, currentSettings);
-  }, []);
+    stopAlarm();
+    const audible = currentSettings.soundEnabled && currentSettings.soundVolume > 0;
+    alarmRef.current = startAlarm(
+      currentSettings.alarmRepeatMode,
+      audible ? () => audioRef.current?.playChime(completedMode, currentSettings) : null,
+      () => audioRef.current?.stop(),
+      document,
+      () => {
+        alarmRef.current = null;
+        setAlarmActive(false);
+      },
+    );
+    setAlarmActive(true);
+  }, [stopAlarm]);
 
   useEffect(() => {
     if (timerState.status !== 'running') {
@@ -259,30 +282,34 @@ export default function App() {
 
   // Handlers
   const handleStartOrPause = useCallback(() => {
+    stopAlarm();
     unlockAudio();
     const now = Date.now();
     setTimerState((prev) =>
       prev.status === 'running' ? pauseTimer(prev, now) : startTimer(prev, now),
     );
-  }, [unlockAudio]);
+  }, [stopAlarm, unlockAudio]);
 
   const handleReset = useCallback(() => {
+    stopAlarm();
     unlockAudio();
     setTimerState((prev) => resetTimer(prev, settingsRef.current));
-  }, [unlockAudio]);
+  }, [stopAlarm, unlockAudio]);
 
   const handleSkip = useCallback(() => {
+    stopAlarm();
     unlockAudio();
     const now = Date.now();
     setTimerState((prev) => skipPhase(prev, settingsRef.current, now).nextState);
-  }, [unlockAudio]);
+  }, [stopAlarm, unlockAudio]);
 
   const handleSelectMode = useCallback(
     (mode: TimerMode) => {
+      stopAlarm();
       unlockAudio();
       setTimerState((prev) => switchMode(prev, mode, settingsRef.current));
     },
-    [unlockAudio],
+    [stopAlarm, unlockAudio],
   );
 
   const handleToggleLocale = useCallback(() => {
@@ -304,6 +331,7 @@ export default function App() {
 
   const handleToggleMute = useCallback(() => {
     if (settingsRef.current.soundEnabled) {
+      stopAlarm();
       audioRef.current?.stop();
     } else {
       unlockAudio();
@@ -312,7 +340,7 @@ export default function App() {
       ...prev,
       soundEnabled: !prev.soundEnabled,
     }));
-  }, [unlockAudio]);
+  }, [stopAlarm, unlockAudio]);
 
   const handleOpenSettings = useCallback(() => {
     setSettingsOpen(true);
@@ -368,7 +396,14 @@ export default function App() {
         return;
       }
 
-      if (event.code === 'Space' || event.key === ' ') {
+      const space = event.code === 'Space' || event.key === ' ';
+      if (alarmRef.current && (space || event.key === 'Escape')) {
+        event.preventDefault();
+        stopAlarm();
+        return;
+      }
+
+      if (space) {
         const target = event.target;
         if (target instanceof Element && (
           target.closest('summary') || (keyboardFocus.current && target.closest('button, a'))
@@ -430,6 +465,7 @@ export default function App() {
     };
   }, [
     settingsOpen,
+    stopAlarm,
     handleStartOrPause,
     handleReset,
     handleSkip,
@@ -620,6 +656,7 @@ export default function App() {
               t={t}
               onSelectMode={handleSelectMode}
               onStartOrPause={handleStartOrPause}
+              onStopAlarm={alarmActive ? stopAlarm : undefined}
               onReset={handleReset}
               onSkip={handleSkip}
             />

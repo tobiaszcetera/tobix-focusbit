@@ -14,6 +14,7 @@ interface TimerDisplayProps {
   t: FocusBitTranslations;
   onSelectMode: (mode: TimerMode) => void;
   onStartOrPause: () => void;
+  onStopAlarm?: () => void;
   onReset: () => void;
   onSkip: () => void;
 }
@@ -82,6 +83,7 @@ export function TimerDisplay({
   t,
   onSelectMode,
   onStartOrPause,
+  onStopAlarm,
   onReset,
   onSkip,
 }: TimerDisplayProps) {
@@ -341,6 +343,19 @@ export function TimerDisplay({
 
       {!activeTask && hasOpenTasks && (
         <p className="mt-3 truncate text-center text-xs text-[#9BA8BC]">{t.tasks.selectHint}</p>
+      )}
+
+      {onStopAlarm && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-2 border-[#FBBF24] bg-[#0D1117] p-3 font-mono text-sm font-bold text-[#FBBF24]">
+          <span>{t.audio.done}</span>
+          <button
+            type="button"
+            onClick={onStopAlarm}
+            className="pixel-btn cursor-pointer border-[#FBBF24] bg-[#FBBF24] px-3 py-2 text-[#0D1117] hover:bg-[#FDE68A]"
+          >
+            {t.audio.stop}
+          </button>
+        </div>
       )}
 
       {/* Primary Action Controls */}
