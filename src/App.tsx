@@ -186,7 +186,7 @@ export default function App() {
   useEffect(() => {
     const current = formatDocumentTitle(timerState, t);
     if (alarmRef.current) {
-      alarmRef.current.updateTitle(current, `🔔 ${t.audio.done} — FocusBit`);
+      alarmRef.current.updateTitle(current, `${t.audio.done} | FocusBit Timer`);
     } else {
       document.title = current;
     }

@@ -90,7 +90,7 @@ export function TimerDisplay({
   const [editing, setEditing] = useState(false);
   const isIdle = timerState.status === 'idle';
   const duration = MODE_DURATION_CONFIG[timerState.mode];
-  const editLabel = `${t.controls.editMinutes} (${duration.min}–${duration.max})`;
+  const editLabel = `${t.controls.editMinutes} (${duration.min}-${duration.max})`;
   const selectedPreset = TIME_PRESETS.find(
     (preset) =>
       preset.focusMinutes === settings.focusMinutes &&
@@ -283,7 +283,7 @@ export function TimerDisplay({
             <button
               type="button"
               onClick={() => setEditing(true)}
-              aria-label={`${formattedTime} · ${editLabel}`}
+              aria-label={`${formattedTime} - ${editLabel}`}
               title={editLabel}
               className="h-full cursor-text hover:text-white"
             >
@@ -295,7 +295,7 @@ export function TimerDisplay({
         {/* Segmented Pixel Progress Bar */}
         <div
           role="progressbar"
-          aria-label={`${t.controls.progress} · ${t.modes[timerState.mode]}`}
+          aria-label={`${t.controls.progress} - ${t.modes[timerState.mode]}`}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progressPercent}

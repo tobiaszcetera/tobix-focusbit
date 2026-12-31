@@ -32,11 +32,11 @@ export function Footer({ t }: FooterProps) {
               <rect x="7" y="8" width="2" height="2" fill="#FBBF24" />
             </svg>
             <span>{t.header.brand}</span>
-            <span className="text-[#3B4B66]">·</span>
+            <span className="text-[#3B4B66]">|</span>
             <span className="font-mono text-[11px] text-[#8B98AD]">focusbit.tobix.app</span>
           </div>
           <p className="mt-1.5 text-xs text-[#8B98AD]">
-            © {new Date().getFullYear()} {t.footer.tobixApp} · {t.footer.tagline}
+            © {new Date().getFullYear()} {t.footer.tobixApp} | {t.footer.tagline}
           </p>
         </div>
 

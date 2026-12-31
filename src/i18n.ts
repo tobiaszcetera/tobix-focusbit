@@ -113,7 +113,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
   en: {
     header: {
       brand: 'FOCUSBIT',
-      subtitle: 'Minimalist Retro Pomodoro',
+      subtitle: 'Minimalist retro Pomodoro',
       hubLink: 'Tobix.app',
       hubUrl: 'https://tobix.app/',
       settings: 'Settings',
@@ -124,8 +124,8 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
     },
     modes: {
       focus: 'Focus',
-      shortBreak: 'Short Break',
-      longBreak: 'Long Break',
+      shortBreak: 'Short break',
+      longBreak: 'Long break',
     },
     status: {
       idle: 'Ready',
@@ -157,10 +157,10 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
     },
     audio: {
       repeat: 'Alarm repeat',
-      modes: { once: '1×', repeat3: '3×', continuous: 'Until stopped' },
+      modes: { once: '1x', repeat3: '3x', continuous: 'Until stopped' },
       done: 'Session done!',
       stop: 'Stop alarm',
-      soundOn: 'Chime On',
+      soundOn: 'Chime on',
       soundOff: 'Muted',
       presets: {
         retroChime: 'Retro chime',
@@ -170,7 +170,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       },
     },
     tasks: {
-      title: 'Task Queue',
+      title: 'Task queue',
       progressLabel: '{done} of {total} completed ({open} left)',
       placeholder: 'Add a focus task...',
       add: 'Add',
@@ -184,23 +184,23 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       deleteTaskAria: 'Delete task',
     },
     stats: {
-      title: 'Deep-Work Stats',
-      todayBlocks: 'Today Blocks',
-      todayMinutes: 'Today Minutes',
-      streakDays: 'Streak Days',
-      chartTitle: 'Last 7 Days',
+      title: 'Focus stats',
+      todayBlocks: 'Today blocks',
+      todayMinutes: 'Today minutes',
+      streakDays: 'Streak days',
+      chartTitle: 'Last 7 days',
       minutesUnit: 'min',
       blocksUnit: 'blk',
       weekdaysShort: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
     },
     settings: {
       title: 'Settings',
-      durationsSection: 'Timer Durations (min)',
+      durationsSection: 'Timer durations (min)',
       focusMinutes: 'Focus',
-      shortBreakMinutes: 'Short Break',
-      longBreakMinutes: 'Long Break',
+      shortBreakMinutes: 'Short break',
+      longBreakMinutes: 'Long break',
       longBreakInterval: 'Long break interval (blocks)',
-      automationSection: 'Cycle Automation',
+      automationSection: 'Cycle automation',
       autoStartBreaks: 'Auto-start breaks',
       autoStartFocus: 'Auto-start focus blocks',
       audioSection: 'Completion sound',
@@ -214,9 +214,9 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       close: 'Close',
     },
     documentTitle: {
-      idle: 'FocusBit Timer — Retro Pomodoro & Deep-Work Tracker | Tobix.app',
-      running: '{time} · {mode} — FocusBit',
-      paused: '[{time}] {mode} (Paused) — FocusBit',
+      idle: 'FocusBit Timer | Minimalist Pomodoro & Focus Timer',
+      running: '{time} - {mode} | FocusBit Timer',
+      paused: '[{time}] {mode} (Paused) | FocusBit Timer',
     },
     guide: {
       title: 'How to use FocusBit',
@@ -242,7 +242,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
     },
     footer: {
       links: 'Footer links',
-      tagline: 'Local-First Pomodoro & Deep-Work Tracker · Zero Trackers',
+      tagline: 'Local Pomodoro and focus timer - no trackers',
       tobixApp: 'Tobix.app',
       privacy: 'Privacy',
       cookies: 'Cookies',
@@ -251,7 +251,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
   pl: {
     header: {
       brand: 'FOCUSBIT',
-      subtitle: 'Minimalistyczny Retro Pomodoro',
+      subtitle: 'Minimalistyczny timer Pomodoro',
       hubLink: 'Tobix.app',
       hubUrl: 'https://tobix.app/pl/',
       settings: 'Ustawienia',
@@ -286,7 +286,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
     shortcuts: {
       title: 'Skróty',
       items: {
-        startPause: { key: 'Spacja', label: 'Start / Pauza' },
+        startPause: { key: 'Spacja', label: 'Start / pauza' },
         reset: { key: 'R', label: 'Reset' },
         skip: { key: 'S', label: 'Pomiń' },
         modes: { key: '1-3', label: 'Tryb' },
@@ -295,7 +295,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
     },
     audio: {
       repeat: 'Powtarzanie alarmu',
-      modes: { once: '1×', repeat3: '3×', continuous: 'Do zatrzymania' },
+      modes: { once: '1x', repeat3: '3x', continuous: 'Do zatrzymania' },
       done: 'Koniec sesji!',
       stop: 'Zatrzymaj alarm',
       soundOn: 'Dźwięk wł.',
@@ -352,9 +352,9 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
       close: 'Zamknij',
     },
     documentTitle: {
-      idle: 'FocusBit Timer — Minimalistyczny timer Pomodoro online bez reklam | Tobix.app',
-      running: '{time} · {mode} — FocusBit',
-      paused: '[{time}] {mode} (Pauza) — FocusBit',
+      idle: 'FocusBit Timer | Minimalistyczny timer Pomodoro i skupienia',
+      running: '{time} - {mode} | FocusBit Timer',
+      paused: '[{time}] {mode} (Pauza) | FocusBit Timer',
     },
     guide: {
       title: 'Jak korzystać z FocusBit?',
@@ -380,7 +380,7 @@ export const TRANSLATIONS: Record<Locale, FocusBitTranslations> = {
     },
     footer: {
       links: 'Linki w stopce',
-      tagline: 'Timer Pomodoro z lokalnym zapisem · Zero trackerów',
+      tagline: 'Lokalny timer Pomodoro - bez śledzenia',
       tobixApp: 'Tobix.app',
       privacy: 'Prywatność',
       cookies: 'Cookies',
