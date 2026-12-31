@@ -1,14 +1,14 @@
 # FocusBit Timer
 
-Minimalist retro Pomodoro timer and local-first deep-work tracker for **[focusbit.tobix.app](https://focusbit.tobix.app/)**.
+Minimalist retro Pomodoro timer with a task queue and local focus stats for **[focusbit.tobix.app](https://focusbit.tobix.app/)**.
 
 ## Features
-- **Drift-Free Timer Engine:** Timestamp-anchored (`targetEndMs`) countdown immune to browser tab throttling across Focus, Short Break, and Long Break phases.
-- **Procedural Web Audio Synth:** Four completion chimes with softer break melodies, preview, volume control and mute toggle.
-- **Task Queue:** Lightweight local task list with active task assignment, per-task pomodoro counters, completion toggling, and one-click done cleanup.
-- **Deep-Work Stats:** Daily completed blocks, focus minutes, streak calculation, and a 7-day activity bar chart stored purely in `localStorage`.
-- **Bilingual & Keyboard-First:** Instant EN/PL switch, dynamic tab title countdown, and input-safe keyboard shortcuts (`Space`, `R`, `S`, `1`/`2`/`3`, `M`).
-- **Zero Trackers:** Purely client-side local-first app with no analytics, no telemetry, and no third-party cookies.
+- **Drift-free timer engine:** Timestamp-anchored (`targetEndMs`) countdown across focus, short break, and long break phases so background tab throttling does not skew the clock.
+- **Web Audio completion chimes:** Four synthesized melodies with softer break variants, preview, volume control, and mute toggle.
+- **Task queue:** Local task list with active task selection, per-task Pomodoro counters, completion toggling, and clearing done items.
+- **Focus stats:** Daily completed blocks, focus minutes, streak tracking, and a 7-day bar chart stored locally in `localStorage`.
+- **Bilingual and keyboard controls:** EN/PL switch, live tab title countdown, and input-safe shortcuts (`Space`, `R`, `S`, `1`/`2`/`3`, `M`).
+- **Local storage only:** No analytics, no telemetry, no accounts, and no third-party cookies. Uses exactly two `localStorage` keys (`focusbit_settings_v1`, `focusbit_data_v1`).
 
 ## Tech Stack
 - React 19 + TypeScript (strict)

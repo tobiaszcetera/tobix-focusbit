@@ -29,7 +29,7 @@ export function TaskPanel({
 
   const completedCount = tasks.filter((task) => task.done).length;
   const openCount = tasks.length - completedCount;
-  const counterText = tasks.length > 0 ? `${completedCount}/${tasks.length} ✓` : '0/0';
+  const counterText = `${completedCount}/${tasks.length}`;
   const counterLabel = t.tasks.progressLabel
     .replace('{done}', String(completedCount))
     .replace('{total}', String(tasks.length))

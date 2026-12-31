@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import { TRANSLATIONS } from '../i18n';
 import { CHIME_PRESETS, type FocusBitData, type FocusBitSettings } from '../types';
@@ -275,10 +277,10 @@ describe('timer core logic', () => {
     assert.match(formatDocumentTitle(idle, TRANSLATIONS.pl), /Minimalistyczny timer Pomodoro/);
 
     const running = startTimer(idle, 0);
-    assert.equal(formatDocumentTitle(running, TRANSLATIONS.pl), '25:00 · Skupienie — FocusBit');
+    assert.equal(formatDocumentTitle(running, TRANSLATIONS.pl), '25:00 - Skupienie | FocusBit Timer');
 
     const paused = pauseTimer(running, 60_000);
-    assert.equal(formatDocumentTitle(paused, TRANSLATIONS.en), '[24:00] Focus (Paused) — FocusBit');
+    assert.equal(formatDocumentTitle(paused, TRANSLATIONS.en), '[24:00] Focus (Paused) | FocusBit Timer');
   });
 });
 
@@ -987,4 +989,181 @@ describe('completion alarm', () => {
       assert.equal(dismissed.mock.callCount(), 1);
     });
   }
+});
+
+describe('indie craft copy and SEO metadata invariants', () => {
+  const ROOT = path.resolve(import.meta.dirname, '..', '..');
+  const FORBIDDEN_CHARS = /[\u2013\u2014\u2026\u2018\u2019\u201C\u201D\u00D7]/;
+  const NAMED_ENTITIES: Record<string, string> = {
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+    nbsp: ' ',
+    ndash: '\u2013',
+    mdash: '\u2014',
+    hellip: '\u2026',
+    lsquo: '\u2018',
+    rsquo: '\u2019',
+    ldquo: '\u201C',
+    rdquo: '\u201D',
+    times: '\u00D7',
+  };
+
+  function decodeHtmlEntities(input: string): string {
+    return input.replace(/&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (full, entity: string) => {
+      if (entity.startsWith('#x') || entity.startsWith('#X')) {
+        const code = Number.parseInt(entity.slice(2), 16);
+        return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      }
+      if (entity.startsWith('#')) {
+        const code = Number.parseInt(entity.slice(1), 10);
+        return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      }
+      return NAMED_ENTITIES[entity.toLowerCase()] ?? full;
+    });
+  }
+
+  function extractMetaContent(html: string, attr: 'name' | 'property', key: string): string {
+    const regex = new RegExp(`<meta\\b[^>]*\\b${attr}="${key}"[^>]*>`, 'i');
+    const tagMatch = html.match(regex);
+    assert.ok(tagMatch, `missing meta[${attr}="${key}"]`);
+    const contentMatch = tagMatch[0].match(/\bcontent="([^"]*)"/i);
+    assert.ok(contentMatch, `missing content on meta[${attr}="${key}"]`);
+    return decodeHtmlEntities(contentMatch[1]).trim();
+  }
+
+  function collectStrings(value: unknown, trail: string, out: Array<[string, string]>): void {
+    if (typeof value === 'string') {
+      out.push([trail, value]);
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => collectStrings(item, `${trail}[${index}]`, out));
+      return;
+    }
+    if (value && typeof value === 'object') {
+      for (const [key, entry] of Object.entries(value)) {
+        collectStrings(entry, trail ? `${trail}.${key}` : key, out);
+      }
+    }
+  }
+
+  it('decodes named and numeric HTML entities to catch hidden forbidden characters', () => {
+    assert.equal(decodeHtmlEntities('A&mdash;B &ndash; C&hellip; D&times;E'), 'A\u2014B \u2013 C\u2026 D\u00D7E');
+    assert.equal(decodeHtmlEntities('&#8212; &#x2013; &#8230; &#215; &amp;mdash;'), '\u2014 \u2013 \u2026 \u00D7 &mdash;');
+    assert.match(decodeHtmlEntities('foo&mdash;bar'), FORBIDDEN_CHARS);
+    assert.match(decodeHtmlEntities('foo&#8211;bar'), FORBIDDEN_CHARS);
+    assert.match(decodeHtmlEntities('foo&#x2026;bar'), FORBIDDEN_CHARS);
+  });
+
+  for (const page of [
+    {
+      file: 'index.html',
+      locale: 'en' as const,
+      expectedTitle: 'FocusBit Timer | Minimalist Pomodoro & Focus Timer',
+    },
+    {
+      file: 'pl/index.html',
+      locale: 'pl' as const,
+      expectedTitle: 'FocusBit Timer | Minimalistyczny timer Pomodoro i skupienia',
+    },
+  ]) {
+    it(`validates SEO metadata, separator, and JSON-LD in ${page.file}`, () => {
+      const html = readFileSync(path.join(ROOT, page.file), 'utf8');
+      const titleMatch = html.match(/<title>([\s\S]*?)<\/title>/i);
+      assert.ok(titleMatch, `missing <title> in ${page.file}`);
+      const title = decodeHtmlEntities(titleMatch[1]).trim();
+      const description = extractMetaContent(html, 'name', 'description');
+      const ogTitle = extractMetaContent(html, 'property', 'og:title');
+      const ogDescription = extractMetaContent(html, 'property', 'og:description');
+      const ogImageAlt = extractMetaContent(html, 'property', 'og:image:alt');
+      const twitterTitle = extractMetaContent(html, 'name', 'twitter:title');
+      const twitterDescription = extractMetaContent(html, 'name', 'twitter:description');
+      const twitterCard = extractMetaContent(html, 'name', 'twitter:card');
+
+      const ldMatch = html.match(/<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/i);
+      assert.ok(ldMatch, `missing JSON-LD in ${page.file}`);
+      const rawJsonLd = ldMatch[1].trim();
+      assert.ok(rawJsonLd.length > 0, `empty JSON-LD in ${page.file}`);
+      const parsedJsonLd = JSON.parse(rawJsonLd) as Record<string, unknown>;
+
+      for (const [label, value] of [
+        ['title', title],
+        ['description', description],
+        ['og:title', ogTitle],
+        ['og:description', ogDescription],
+        ['og:image:alt', ogImageAlt],
+        ['twitter:title', twitterTitle],
+        ['twitter:description', twitterDescription],
+      ]) {
+        assert.ok(value.length > 0, `${page.file} ${label} must be non-empty`);
+        assert.doesNotMatch(value, FORBIDDEN_CHARS, `${page.file} ${label} contains forbidden punctuation`);
+      }
+
+      assert.equal(twitterCard, 'summary_large_image');
+      assert.equal(title, page.expectedTitle);
+      assert.equal(ogTitle, page.expectedTitle);
+      assert.equal(twitterTitle, page.expectedTitle);
+      assert.ok(title.includes(' | '), `${page.file} <title> must use | separator`);
+      assert.ok(ogTitle.includes(' | '), `${page.file} og:title must use | separator`);
+      assert.equal(TRANSLATIONS[page.locale].documentTitle.idle, page.expectedTitle);
+
+      const jsonLdStrings: Array<[string, string]> = [];
+      collectStrings(parsedJsonLd, 'jsonLd', jsonLdStrings);
+      assert.ok(jsonLdStrings.length > 0);
+      for (const [trail, value] of jsonLdStrings) {
+        const decoded = decodeHtmlEntities(value);
+        assert.doesNotMatch(decoded, FORBIDDEN_CHARS, `${page.file} ${trail} contains forbidden punctuation`);
+      }
+      assert.doesNotMatch(decodeHtmlEntities(html), FORBIDDEN_CHARS, `${page.file} contains forbidden punctuation`);
+    });
+  }
+
+  it('keeps UI copy, dynamic tab titles, components, and README free of forbidden characters', () => {
+    for (const locale of ['en', 'pl'] as const) {
+      const t = TRANSLATIONS[locale];
+      const entries: Array<[string, string]> = [];
+      collectStrings(t, `i18n.${locale}`, entries);
+      for (const [trail, value] of entries) {
+        assert.doesNotMatch(decodeHtmlEntities(value), FORBIDDEN_CHARS, `${trail}: ${value}`);
+      }
+
+      for (const mode of ['focus', 'shortBreak', 'longBreak'] as const) {
+        const idle = createInitialTimerState(DEFAULT_SETTINGS, mode);
+        const running = startTimer(idle, 0);
+        const paused = pauseTimer(running, 1_000);
+        for (const [status, state] of [
+          ['idle', idle],
+          ['running', running],
+          ['paused', paused],
+        ] as const) {
+          const formatted = formatDocumentTitle(state, t);
+          assert.ok(formatted.includes(' | '), `${locale} ${mode} ${status} title must use | separator`);
+          assert.doesNotMatch(formatted, FORBIDDEN_CHARS, `${locale} ${mode} ${status}: ${formatted}`);
+        }
+      }
+    }
+
+    for (const relativePath of [
+      'README.md',
+      'src/App.tsx',
+      'src/components/Footer.tsx',
+      'src/components/SettingsModal.tsx',
+      'src/components/StatsPanel.tsx',
+      'src/components/TaskPanel.tsx',
+      'src/components/TimerDisplay.tsx',
+    ]) {
+      const content = readFileSync(path.join(ROOT, relativePath), 'utf8');
+      assert.doesNotMatch(decodeHtmlEntities(content), FORBIDDEN_CHARS, `${relativePath} contains forbidden punctuation`);
+    }
+
+    const appSource = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+    assert.ok(appSource.includes('`${t.audio.done} | FocusBit Timer`'));
+    assert.equal(appSource.includes('\u{1F514}'), false);
+
+    assert.equal(SETTINGS_STORAGE_KEY, 'focusbit_settings_v1');
+    assert.equal(DATA_STORAGE_KEY, 'focusbit_data_v1');
+  });
 });

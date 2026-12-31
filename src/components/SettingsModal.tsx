@@ -218,7 +218,7 @@ export function SettingsModal({
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col justify-between gap-1">
                 <span className="block font-mono text-xs leading-snug text-[#9BA8BC]">
-                  {t.settings.focusMinutes} ({DURATION_LIMITS.focusMin}–{DURATION_LIMITS.focusMax})
+                  {t.settings.focusMinutes} ({DURATION_LIMITS.focusMin}-{DURATION_LIMITS.focusMax})
                 </span>
                 <input
                   type="number"
@@ -248,7 +248,7 @@ export function SettingsModal({
 
               <label className="flex flex-col justify-between gap-1">
                 <span className="block font-mono text-xs leading-snug text-[#9BA8BC]">
-                  {t.settings.shortBreakMinutes} ({DURATION_LIMITS.shortBreakMin}–
+                  {t.settings.shortBreakMinutes} ({DURATION_LIMITS.shortBreakMin}-
                   {DURATION_LIMITS.shortBreakMax})
                 </span>
                 <input
@@ -279,7 +279,7 @@ export function SettingsModal({
 
               <label className="flex flex-col justify-between gap-1">
                 <span className="block font-mono text-xs leading-snug text-[#9BA8BC]">
-                  {t.settings.longBreakMinutes} ({DURATION_LIMITS.longBreakMin}–
+                  {t.settings.longBreakMinutes} ({DURATION_LIMITS.longBreakMin}-
                   {DURATION_LIMITS.longBreakMax})
                 </span>
                 <input
@@ -310,7 +310,7 @@ export function SettingsModal({
 
               <label className="flex flex-col justify-between gap-1">
                 <span className="block font-mono text-xs leading-snug text-[#9BA8BC]">
-                  {t.settings.longBreakInterval} ({DURATION_LIMITS.intervalMin}–
+                  {t.settings.longBreakInterval} ({DURATION_LIMITS.intervalMin}-
                   {DURATION_LIMITS.intervalMax})
                 </span>
                 <input
